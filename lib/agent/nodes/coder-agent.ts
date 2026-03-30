@@ -89,23 +89,19 @@ Use tools to create or patch files. Output a brief summary of changes.`,
       }
     )
 
+    const doneTask = {
+      ...task,
+      status: "done" as const,
+      output: text,
+    }
+
     return {
       vfsSnapshot: nextSnapshot,
       completedTasks: {
-        [task.id]: {
-          ...task,
-          status: "done",
-          output: text,
-        },
+        [task.id]: doneTask,
       },
       tasks: tasks.map((candidate) =>
-        candidate.id === task.id
-          ? {
-              ...candidate,
-              status: "done",
-              output: text,
-            }
-          : candidate
+        candidate.id === task.id ? doneTask : candidate
       ),
       progressLog: [
         ...retryLog,
@@ -119,22 +115,18 @@ Use tools to create or patch files. Output a brief summary of changes.`,
     const errorMessage =
       error instanceof Error ? error.message : "Unknown coder execution error"
 
+    const failedTask = {
+      ...task,
+      status: "failed" as const,
+      output: errorMessage,
+    }
+
     return {
       completedTasks: {
-        [task.id]: {
-          ...task,
-          status: "failed",
-          output: errorMessage,
-        },
+        [task.id]: failedTask,
       },
       tasks: tasks.map((candidate) =>
-        candidate.id === task.id
-          ? {
-              ...candidate,
-              status: "failed",
-              output: errorMessage,
-            }
-          : candidate
+        candidate.id === task.id ? failedTask : candidate
       ),
       progressLog: [
         `Task failed: ${task.description}`,

@@ -6,6 +6,12 @@ import {
 import { workflowGraph } from "./graph"
 import { withExponentialBackoff } from "./retry-utils"
 import { AgentState } from "./state"
+import {
+  beginWorkflowStatus,
+  buildWorkflowRunKey,
+  completeWorkflowStatus,
+  failWorkflowStatus,
+} from "./workflow-status"
 
 type WorkflowInput = {
   projectId: string
@@ -19,10 +25,16 @@ export type AutonomousWorkflowResult = {
   deletedFiles: string[]
   progressLog: string[]
   summary: string
+  durationMs: number
   fixAttempts: number
   buildResult: {
     success: boolean
-    errors: Array<{ file: string; line?: number; message: string }>
+    errors: Array<{
+      file: string
+      line?: number
+      message: string
+      code?: string
+    }>
     attempt: number
   } | null
 }
@@ -40,9 +52,17 @@ function buildSummary(args: {
   deletedFiles: string[]
   progressLog: string[]
   success: boolean
+  durationMs: number
   buildResult: AutonomousWorkflowResult["buildResult"]
 }) {
-  const { changedFiles, deletedFiles, progressLog, success, buildResult } = args
+  const {
+    changedFiles,
+    deletedFiles,
+    progressLog,
+    success,
+    buildResult,
+    durationMs,
+  } = args
 
   const statusLine = success
     ? "Autonomous workflow completed successfully."
@@ -69,9 +89,17 @@ function buildSummary(args: {
       : `Verification: failed (attempt ${buildResult.attempt}) with ${buildResult.errors.length} error(s).`
     : "Verification: no build result was produced."
 
-  return [statusLine, changedLine, deletedLine, buildLine, progressLine].join(
-    "\n"
-  )
+  const durationSeconds = Math.max(1, Math.round(durationMs / 1000))
+  const durationLine = `Duration: ${durationSeconds}s`
+
+  return [
+    statusLine,
+    changedLine,
+    deletedLine,
+    buildLine,
+    durationLine,
+    progressLine,
+  ].join("\n")
 }
 
 export async function runAutonomousWorkflow({
@@ -79,6 +107,10 @@ export async function runAutonomousWorkflow({
   sessionId,
   userPrompt,
 }: WorkflowInput): Promise<AutonomousWorkflowResult> {
+  const startTime = Date.now()
+  const runKey = buildWorkflowRunKey(projectId, sessionId)
+  beginWorkflowStatus({ runKey, projectId, sessionId })
+
   const files = await getProjectFiles(projectId)
   const initialSnapshot = toSnapshot(files)
 
@@ -87,6 +119,7 @@ export async function runAutonomousWorkflow({
     vfsSnapshot: initialSnapshot,
     projectId,
     sessionId,
+    liveRunKey: runKey,
     tasks: [],
     completedTasks: {},
     currentTaskId: null,
@@ -113,21 +146,26 @@ export async function runAutonomousWorkflow({
     )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
+    const durationMs = Date.now() - startTime
     const progressLog = [
       ...retryLog,
       `Workflow failed after retries: ${message}`,
     ]
+
+    failWorkflowStatus({ runKey, error: message })
 
     return {
       success: false,
       changedFiles: [],
       deletedFiles: [],
       progressLog,
+      durationMs,
       summary: buildSummary({
         changedFiles: [],
         deletedFiles: [],
         progressLog,
         success: false,
+        durationMs,
         buildResult: {
           success: false,
           errors: [{ file: "workflow", message }],
@@ -176,13 +214,21 @@ export async function runAutonomousWorkflow({
     : null
 
   const success = Boolean(buildResult?.success ?? true)
+  const durationMs = Date.now() - startTime
 
   const summary = buildSummary({
     changedFiles,
     deletedFiles,
     progressLog: finalState.progressLog,
     success,
+    durationMs,
     buildResult,
+  })
+
+  completeWorkflowStatus({
+    runKey,
+    summary,
+    progressLog: finalState.progressLog,
   })
 
   return {
@@ -191,6 +237,7 @@ export async function runAutonomousWorkflow({
     deletedFiles,
     progressLog: finalState.progressLog,
     summary,
+    durationMs,
     fixAttempts: finalState.fixAttempts,
     buildResult,
   }

@@ -6,6 +6,9 @@ import PreviewStateOverlay, {
 
 export default function PreviewWindow() {
   const previewUrl = useIDEStore((state) => state.previewUrl)
+  const previewRefreshVersion = useIDEStore(
+    (state) => state.previewRefreshVersion
+  )
   const bootStatus = useIDEStore((state) => state.bootStatus)
   const isDevServerRestarting = useIDEStore(
     (state) => state.isDevServerRestarting
@@ -126,7 +129,7 @@ export default function PreviewWindow() {
         <AnimatePresence>
           {shouldShowPreview && (
             <motion.iframe
-              key="preview"
+              key={`preview-${previewUrl ?? "none"}-${previewRefreshVersion}`}
               src={previewUrl ?? undefined}
               className="h-full w-full border-0"
               title="Preview"

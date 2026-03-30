@@ -17,6 +17,7 @@ interface IDEStore {
   isDevServerRestarting: boolean
   devProcess: WebContainerProcess | null
   previewUrl: string | null
+  previewRefreshVersion: number
   isAIGenerating: boolean
   terminalOutput: string
 
@@ -34,6 +35,7 @@ interface IDEStore {
   ) => Promise<void>
   appendTerminal: (text: string) => void
   setIsAIGenerating: (isGenerating: boolean) => void
+  bumpPreviewRefreshVersion: () => void
 
   // runCommand for the AI to install packages
   runCommand: (command: string, args: string[]) => Promise<void>
@@ -138,6 +140,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
   isDevServerRestarting: false,
   devProcess: null,
   previewUrl: null,
+  previewRefreshVersion: 0,
   isAIGenerating: false,
   terminalOutput: "",
   activeProjectId: null,
@@ -148,6 +151,10 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
   autoFixEnabled: false,
   setAutoFixEnabled: (enabled) => set({ autoFixEnabled: enabled }),
   setIsAIGenerating: (isGenerating) => set({ isAIGenerating: isGenerating }),
+  bumpPreviewRefreshVersion: () =>
+    set((state) => ({
+      previewRefreshVersion: state.previewRefreshVersion + 1,
+    })),
 
   appendTerminal: (text) =>
     set((state) => ({
@@ -597,7 +604,10 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       }
     }
 
-    set({ vfs: nextVfs })
+    set((state) => ({
+      vfs: nextVfs,
+      previewRefreshVersion: state.previewRefreshVersion + 1,
+    }))
   },
 
   runCommand: async (command: string, args: string[]) => {

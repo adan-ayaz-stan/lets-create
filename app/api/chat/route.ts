@@ -73,149 +73,156 @@ export async function POST(req: Request) {
           .trim()
       : ""
 
-  // 3. Pass the mapped coreMessages to streamText
-  const result = streamText({
+  const runAutonomousWorkflowTool = tool({
+    description:
+      "Run the PM -> Dispatcher -> Coder -> Verifier LangGraph workflow on the project files, persist the resulting files, and return a structured execution summary.",
+    inputSchema: z.object({
+      prompt: z
+        .string()
+        .describe("The user's coding request to execute autonomously"),
+    }),
+    execute: async ({ prompt }) => {
+      if (executionMode !== "autonomous") {
+        return {
+          success: false,
+          changedFiles: [],
+          deletedFiles: [],
+          progressLog: ["Autonomous mode is disabled for this request."],
+          summary: "Autonomous mode disabled.",
+          fixAttempts: 0,
+          buildResult: null,
+          syncToken: `${Date.now()}`,
+        }
+      }
+
+      const workflowPrompt = prompt?.trim() || latestUserPrompt
+      if (!workflowPrompt) {
+        return {
+          success: false,
+          changedFiles: [],
+          deletedFiles: [],
+          progressLog: ["No user prompt available for autonomous workflow."],
+          summary: "Autonomous workflow skipped: missing prompt.",
+          fixAttempts: 0,
+          buildResult: null,
+          syncToken: `${Date.now()}`,
+        }
+      }
+
+      let runResult
+      try {
+        runResult = await runAutonomousWorkflow({
+          projectId,
+          sessionId,
+          userPrompt: workflowPrompt,
+        })
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        return {
+          success: false,
+          changedFiles: [],
+          deletedFiles: [],
+          progressLog: [
+            `Autonomous workflow failed due to provider/network issue: ${message}`,
+          ],
+          summary:
+            "Autonomous workflow could not complete due to a transient provider/network issue.",
+          fixAttempts: 0,
+          buildResult: {
+            success: false,
+            errors: [{ file: "workflow", message }],
+            attempt: 0,
+          },
+          syncToken: `${Date.now()}`,
+        }
+      }
+
+      return {
+        ...runResult,
+        syncToken: `${Date.now()}`,
+      }
+    },
+  })
+
+  const workspaceTools = {
+    createFile: tool({
+      description: "Create a new file in the workspace",
+      inputSchema: z.object({
+        path: z
+          .string()
+          .describe("The file path, e.g. src/components/Button.tsx"),
+        content: z.string().describe("The full content of the file"),
+      }),
+    }),
+    patchFile: tool({
+      description: "Update an existing file using a Unified Diff patch",
+      inputSchema: z.object({
+        path: z.string().describe("The file path"),
+        unidiffPatch: z.string().describe("The unified diff patch to apply"),
+      }),
+    }),
+    readFile: tool({
+      description: "Read the contents of an existing file",
+      inputSchema: z.object({
+        path: z.string().describe("The file path to read"),
+      }),
+    }),
+    listDirectory: tool({
+      description: 'List the contents of a directory. Pass "/" for the root.',
+      inputSchema: z.object({
+        path: z.string(),
+      }),
+    }),
+    searchWorkspace: tool({
+      description: "Search for a keyword across all files",
+      inputSchema: z.object({
+        keyword: z.string(),
+      }),
+    }),
+    runCommand: tool({
+      description: "Run a terminal command, such as installing npm packages",
+      inputSchema: z.object({
+        command: z
+          .string()
+          .describe(
+            "The exact terminal command to run, e.g., 'npm install @hugeicons/react @hugeicons/core-free-icons'"
+          ),
+      }),
+    }),
+    restartDevServer: tool({
+      description:
+        "Restart the running dev server in WebContainer. Use this when vite/tailwind/postcss config changes require a full restart.",
+      inputSchema: z.object({
+        reason: z
+          .string()
+          .optional()
+          .describe("Optional short reason for the restart"),
+      }),
+    }),
+  }
+
+  const toolSystemHeader =
+    executionMode === "autonomous"
+      ? "Execution mode is autonomous. You MUST call runAutonomousWorkflow first and base your response on its output."
+      : "You have access to the user's workspace via tools. Use createFile, patchFile, readFile, searchWorkspace, listDirectory and runCommand to interact with the codebase."
+
+  const sharedStreamConfig = {
     model: getModel(model),
     maxRetries: 3,
-    system: `You have access to the user's workspace via tools. Use createFile, patchFile, readFile, searchWorkspace, listDirectory and runCommand to interact with the codebase.
-
-When executionMode is autonomous, call runAutonomousWorkflow first for coding implementation requests, then provide a concise summary based on its output.
+    system: `${toolSystemHeader}
 
 ${buildSystemPrompt()}.`,
     messages: coreMessages,
     temperature: appConfig.ai.defaultTemperature,
-
-    tools: {
-      runAutonomousWorkflow: tool({
-        description:
-          "Run the PM -> Dispatcher -> Coder -> Verifier LangGraph workflow on the project files, persist the resulting files, and return a structured execution summary.",
-        inputSchema: z.object({
-          prompt: z
-            .string()
-            .describe("The user's coding request to execute autonomously"),
-        }),
-        execute: async ({ prompt }) => {
-          if (executionMode !== "autonomous") {
-            return {
-              success: false,
-              changedFiles: [],
-              deletedFiles: [],
-              progressLog: ["Autonomous mode is disabled for this request."],
-              summary: "Autonomous mode disabled.",
-              fixAttempts: 0,
-              buildResult: null,
-              syncToken: `${Date.now()}`,
-            }
-          }
-
-          const workflowPrompt = prompt?.trim() || latestUserPrompt
-          if (!workflowPrompt) {
-            return {
-              success: false,
-              changedFiles: [],
-              deletedFiles: [],
-              progressLog: [
-                "No user prompt available for autonomous workflow.",
-              ],
-              summary: "Autonomous workflow skipped: missing prompt.",
-              fixAttempts: 0,
-              buildResult: null,
-              syncToken: `${Date.now()}`,
-            }
-          }
-
-          let runResult
-          try {
-            runResult = await runAutonomousWorkflow({
-              projectId,
-              sessionId,
-              userPrompt: workflowPrompt,
-            })
-          } catch (error) {
-            const message =
-              error instanceof Error ? error.message : String(error)
-            return {
-              success: false,
-              changedFiles: [],
-              deletedFiles: [],
-              progressLog: [
-                `Autonomous workflow failed due to provider/network issue: ${message}`,
-              ],
-              summary:
-                "Autonomous workflow could not complete due to a transient provider/network issue.",
-              fixAttempts: 0,
-              buildResult: {
-                success: false,
-                errors: [{ file: "workflow", message }],
-                attempt: 0,
-              },
-              syncToken: `${Date.now()}`,
-            }
-          }
-
-          return {
-            ...runResult,
-            syncToken: `${Date.now()}`,
-          }
-        },
-      }),
-      createFile: tool({
-        description: "Create a new file in the workspace",
-        inputSchema: z.object({
-          path: z
-            .string()
-            .describe("The file path, e.g. src/components/Button.tsx"),
-          content: z.string().describe("The full content of the file"),
-        }),
-      }),
-      patchFile: tool({
-        description: "Update an existing file using a Unified Diff patch",
-        inputSchema: z.object({
-          path: z.string().describe("The file path"),
-          unidiffPatch: z.string().describe("The unified diff patch to apply"),
-        }),
-      }),
-      readFile: tool({
-        description: "Read the contents of an existing file",
-        inputSchema: z.object({
-          path: z.string().describe("The file path to read"),
-        }),
-      }),
-      listDirectory: tool({
-        description: 'List the contents of a directory. Pass "/" for the root.',
-        inputSchema: z.object({
-          path: z.string(),
-        }),
-      }),
-      searchWorkspace: tool({
-        description: "Search for a keyword across all files",
-        inputSchema: z.object({
-          keyword: z.string(),
-        }),
-      }),
-      runCommand: tool({
-        description: "Run a terminal command, such as installing npm packages",
-        inputSchema: z.object({
-          command: z
-            .string()
-            .describe(
-              "The exact terminal command to run, e.g., 'npm install @hugeicons/react @hugeicons/core-free-icons'"
-            ),
-        }),
-      }),
-      restartDevServer: tool({
-        description:
-          "Restart the running dev server in WebContainer. Use this when vite/tailwind/postcss config changes require a full restart.",
-        inputSchema: z.object({
-          reason: z
-            .string()
-            .optional()
-            .describe("Optional short reason for the restart"),
-        }),
-      }),
-    },
-
-    async onFinish({ text, toolCalls, toolResults }) {
+    async onFinish({
+      text,
+      toolCalls,
+      toolResults,
+    }: {
+      text: string
+      toolCalls?: unknown[]
+      toolResults?: unknown[]
+    }) {
       await addMessage(
         projectId,
         sessionId,
@@ -225,7 +232,20 @@ ${buildSystemPrompt()}.`,
         toolResults && toolResults.length > 0 ? toolResults : undefined
       )
     },
-  })
+  }
+
+  // 3. Pass the mapped coreMessages to streamText
+  const result =
+    executionMode === "autonomous"
+      ? streamText({
+          ...sharedStreamConfig,
+          tools: { runAutonomousWorkflow: runAutonomousWorkflowTool },
+          toolChoice: { type: "tool", toolName: "runAutonomousWorkflow" },
+        })
+      : streamText({
+          ...sharedStreamConfig,
+          tools: workspaceTools,
+        })
 
   return result.toUIMessageStreamResponse()
 }

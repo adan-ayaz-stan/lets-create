@@ -29,6 +29,7 @@ export const BuildResultSchema = z.object({
       file: z.string(),
       line: z.number().optional(),
       message: z.string(),
+      code: z.string().optional(),
     })
   ),
   attempt: z.number(),
@@ -41,6 +42,10 @@ export const AgentState = Annotation.Root({
   vfsSnapshot: Annotation<Record<string, string>>, // path -> content
   projectId: Annotation<string>,
   sessionId: Annotation<string>,
+  liveRunKey: Annotation<string | null>({
+    reducer: (_, newState) => newState,
+    default: () => null,
+  }),
 
   // Orchestration
   tasks: Annotation<Task[]>({

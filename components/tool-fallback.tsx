@@ -100,6 +100,35 @@ function parseArgs(argsText?: string) {
   }
 }
 
+type AutonomousResultView = {
+  success?: boolean
+  changedFiles?: string[]
+  deletedFiles?: string[]
+  progressLog?: string[]
+  summary?: string
+  fixAttempts?: number
+  durationMs?: number
+  buildResult?: {
+    success?: boolean
+    attempt?: number
+    errors?: Array<{ file?: string; line?: number; message?: string }>
+  } | null
+}
+
+function asAutonomousResult(result: unknown): AutonomousResultView | null {
+  if (!result || typeof result !== "object") return null
+  return result as AutonomousResultView
+}
+
+function formatDuration(durationMs?: number): string | null {
+  if (!durationMs || !Number.isFinite(durationMs)) return null
+  const totalSeconds = Math.max(1, Math.round(durationMs / 1000))
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  if (minutes <= 0) return `${seconds}s`
+  return `${minutes}m ${seconds}s`
+}
+
 function formatToolActivity(toolName: string, argsText?: string) {
   const data = parseArgs(argsText)
   const path = typeof data?.path === "string" ? data.path : undefined
@@ -234,12 +263,15 @@ function ToolFallbackContent({
 
 function ToolFallbackArgs({
   argsText,
+  toolName,
   className,
   ...props
 }: React.ComponentProps<"div"> & {
   argsText?: string
+  toolName?: string
 }) {
   if (!argsText) return null
+  if (toolName === "runAutonomousWorkflow") return null
 
   return (
     <div
@@ -250,6 +282,106 @@ function ToolFallbackArgs({
       <pre className="aui-tool-fallback-args-value whitespace-pre-wrap">
         {argsText}
       </pre>
+    </div>
+  )
+}
+
+function ToolFallbackAutonomousResult({
+  result,
+  className,
+  ...props
+}: React.ComponentProps<"div"> & {
+  result?: unknown
+}) {
+  const data = asAutonomousResult(result)
+  if (!data) return null
+
+  const progress = Array.isArray(data.progressLog) ? data.progressLog : []
+  const changedFiles = Array.isArray(data.changedFiles) ? data.changedFiles : []
+  const deletedFiles = Array.isArray(data.deletedFiles) ? data.deletedFiles : []
+  const buildErrors = Array.isArray(data.buildResult?.errors)
+    ? data.buildResult?.errors || []
+    : []
+  const duration = formatDuration(data.durationMs)
+
+  return (
+    <div
+      data-slot="tool-fallback-autonomous-result"
+      className={cn(
+        "aui-tool-fallback-autonomous-result border-t border-dashed px-4 pt-2",
+        className
+      )}
+      {...props}
+    >
+      <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+        Autonomous Workflow
+      </p>
+      <div className="mt-2 grid gap-1 text-xs text-muted-foreground">
+        <p>
+          Status: {data.success ? "success" : "needs attention"}
+          {duration ? ` | Duration: ${duration}` : ""}
+        </p>
+        <p>
+          Files: {changedFiles.length} changed, {deletedFiles.length} deleted
+        </p>
+        <p>
+          Verification: {data.buildResult?.success ? "passed" : "failed"}
+          {typeof data.buildResult?.attempt === "number"
+            ? ` (attempt ${data.buildResult.attempt})`
+            : ""}
+          {typeof data.fixAttempts === "number"
+            ? ` | Fix loops: ${data.fixAttempts}`
+            : ""}
+        </p>
+      </div>
+
+      {changedFiles.length > 0 && (
+        <div className="mt-2">
+          <p className="text-xs font-semibold text-muted-foreground">
+            Changed files
+          </p>
+          <pre className="text-xs whitespace-pre-wrap">
+            {changedFiles.join("\n")}
+          </pre>
+        </div>
+      )}
+
+      {progress.length > 0 && (
+        <div className="mt-2">
+          <p className="text-xs font-semibold text-muted-foreground">
+            Progress log
+          </p>
+          <pre className="text-xs whitespace-pre-wrap">
+            {progress.join("\n")}
+          </pre>
+        </div>
+      )}
+
+      {buildErrors.length > 0 && (
+        <div className="mt-2">
+          <p className="text-xs font-semibold text-muted-foreground">
+            Verification errors
+          </p>
+          <pre className="text-xs whitespace-pre-wrap">
+            {buildErrors
+              .map((error) => {
+                const file = error.file || "unknown"
+                const line =
+                  typeof error.line === "number" ? `:${error.line}` : ""
+                const message = error.message || "Unknown error"
+                return `${file}${line} - ${message}`
+              })
+              .join("\n")}
+          </pre>
+        </div>
+      )}
+
+      {typeof data.summary === "string" && data.summary.trim() && (
+        <div className="mt-2">
+          <p className="text-xs font-semibold text-muted-foreground">Summary</p>
+          <pre className="text-xs whitespace-pre-wrap">{data.summary}</pre>
+        </div>
+      )}
     </div>
   )
 }
@@ -328,6 +460,7 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
 
   return (
     <ToolFallbackRoot
+      defaultOpen={toolName === "runAutonomousWorkflow"}
       className={cn(isCancelled && "border-muted-foreground/30 bg-muted/30")}
     >
       <ToolFallbackTrigger
@@ -339,9 +472,15 @@ const ToolFallbackImpl: ToolCallMessagePartComponent = ({
         <ToolFallbackError status={status} />
         <ToolFallbackArgs
           argsText={argsText}
+          toolName={toolName}
           className={cn(isCancelled && "opacity-60")}
         />
-        {!isCancelled && <ToolFallbackResult result={result} />}
+        {toolName === "runAutonomousWorkflow" ? (
+          <ToolFallbackAutonomousResult result={result} />
+        ) : null}
+        {!isCancelled && toolName !== "runAutonomousWorkflow" && (
+          <ToolFallbackResult result={result} />
+        )}
       </ToolFallbackContent>
     </ToolFallbackRoot>
   )

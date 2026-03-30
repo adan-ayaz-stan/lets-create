@@ -18,7 +18,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { DefaultChatTransport } from "ai"
 import { motion } from "motion/react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 
 import { ModelSelector } from "@/components/model-selector"
@@ -36,6 +36,25 @@ interface ChatPanelProps {
 
 const RESTART_REQUIRED_FILE_PATTERN =
   /(^|\/)(vite\.config\.(js|ts|mjs|cjs)|tailwind\.config\.(js|ts|mjs|cjs)|postcss\.config\.(js|ts|mjs|cjs)|package\.json)$/
+
+const RUNTIME_PATH_RELOAD_PATTERN =
+  /^(app|components|lib|public|src|pages|styles|store|hooks|config)\//
+
+type WorkflowTaskView = {
+  id: string
+  description: string
+  status: "pending" | "in_progress" | "done" | "failed"
+}
+
+type WorkflowLiveStatus = {
+  status: "running" | "completed" | "failed"
+  currentNode: string | null
+  currentTaskId: string | null
+  currentTaskDescription: string | null
+  tasks: WorkflowTaskView[]
+  progressLog: string[]
+  durationMs: number
+}
 
 function getAssistantText(parts: unknown[]): string {
   return parts
@@ -75,6 +94,9 @@ export default function ChatPanel({
   const autoFixEnabled = useIDEStore((state) => state.autoFixEnabled)
   const setAutoFixEnabled = useIDEStore((state) => state.setAutoFixEnabled)
   const setIsAIGenerating = useIDEStore((state) => state.setIsAIGenerating)
+  const bumpPreviewRefreshVersion = useIDEStore(
+    (state) => state.bumpPreviewRefreshVersion
+  )
 
   const modelOptions = appConfig.ai.availableModels.map((modelId) => ({
     id: modelId,
@@ -89,6 +111,8 @@ export default function ChatPanel({
   const lastScannedLength = useRef(0)
   const lastAutoSubmitSignature = useRef<string | null>(null)
   const lastAutonomousSyncToken = useRef<string | null>(null)
+  const [liveWorkflowStatus, setLiveWorkflowStatus] =
+    useState<WorkflowLiveStatus | null>(null)
 
   const chat = useChat({
     id: sessionId,
@@ -275,6 +299,7 @@ export default function ChatPanel({
           output?: {
             changedFiles?: string[]
             syncToken?: string
+            progressLog?: string[]
           }
         }
       | undefined
@@ -290,15 +315,29 @@ export default function ChatPanel({
     const shouldRestart = changedFiles.some((path) =>
       RESTART_REQUIRED_FILE_PATTERN.test(path)
     )
+    const shouldReloadPreview = changedFiles.some((path) =>
+      RUNTIME_PATH_RELOAD_PATTERN.test(path)
+    )
 
     useIDEStore
       .getState()
       .syncProjectFilesFromServer(projectId, changedFiles)
       .then(() => {
+        if (shouldReloadPreview) {
+          bumpPreviewRefreshVersion()
+        }
+
+        const latestProgress =
+          autonomousPart.output?.progressLog?.[
+            autonomousPart.output.progressLog.length - 1
+          ]
+
         toast.success("Workspace synced", {
           description:
             changedFiles.length > 0
-              ? `${changedFiles.length} file(s) updated from autonomous workflow.`
+              ? `${changedFiles.length} file(s) updated from autonomous workflow.${
+                  latestProgress ? ` Last step: ${latestProgress}` : ""
+                }`
               : "Autonomous workflow reported no changed files.",
         })
 
@@ -307,6 +346,7 @@ export default function ChatPanel({
             .getState()
             .restartDevServer("Config file changed by autonomous workflow")
             .then(() => {
+              bumpPreviewRefreshVersion()
               toast.success("Dev server restarted", {
                 description:
                   "Configuration files changed, so preview was restarted safely.",
@@ -319,7 +359,42 @@ export default function ChatPanel({
           description: String(error),
         })
       })
-  }, [messages, projectId])
+  }, [messages, projectId, bumpPreviewRefreshVersion])
+
+  useEffect(() => {
+    const shouldPoll = status === "submitted" || status === "streaming"
+    if (!shouldPoll) return
+
+    let isActive = true
+    let intervalId: ReturnType<typeof setInterval> | null = null
+
+    const poll = async () => {
+      try {
+        const response = await fetch(
+          `/api/chat/workflow-status?projectId=${encodeURIComponent(projectId)}&sessionId=${encodeURIComponent(sessionId)}`,
+          { cache: "no-store" }
+        )
+        if (!response.ok) return
+
+        const payload = (await response.json()) as {
+          status: WorkflowLiveStatus | null
+        }
+
+        if (!isActive) return
+        setLiveWorkflowStatus(payload.status)
+      } catch {
+        // Intentionally ignore polling errors for transient network/server hiccups.
+      }
+    }
+
+    poll()
+    intervalId = setInterval(poll, 1200)
+
+    return () => {
+      isActive = false
+      if (intervalId) clearInterval(intervalId)
+    }
+  }, [status, projectId, sessionId])
 
   useEffect(() => {
     if (terminalOutput.length > lastScannedLength.current) {
@@ -513,6 +588,130 @@ export default function ChatPanel({
           </div>
 
           {/* Composer */}
+          {liveWorkflowStatus && (
+            <div
+              className="rounded-lg px-2.5 py-2"
+              style={{
+                border: "1px solid var(--border)",
+                background:
+                  "color-mix(in oklch, var(--muted) 60%, transparent)",
+              }}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p
+                  className="text-[11px] font-medium"
+                  style={{ color: "var(--foreground)" }}
+                >
+                  Workflow node: {liveWorkflowStatus.currentNode || "pending"}
+                  {liveWorkflowStatus.currentTaskDescription
+                    ? ` | Task: ${liveWorkflowStatus.currentTaskDescription}`
+                    : ""}
+                </p>
+                <p
+                  className="text-[10px]"
+                  style={{ color: "var(--muted-foreground)" }}
+                >
+                  {Math.max(
+                    1,
+                    Math.round(liveWorkflowStatus.durationMs / 1000)
+                  )}
+                  s
+                </p>
+              </div>
+
+              {liveWorkflowStatus.tasks.length > 0 && (
+                <div className="mt-2 max-h-28 space-y-1 overflow-y-auto pr-1">
+                  {liveWorkflowStatus.tasks.map((task) => {
+                    const isDone = task.status === "done"
+                    const isInProgress = task.status === "in_progress"
+                    const isFailed = task.status === "failed"
+
+                    return (
+                      <div
+                        key={task.id}
+                        className="flex items-center gap-2 text-[11px]"
+                        style={{
+                          color: isFailed
+                            ? "var(--destructive)"
+                            : isDone
+                              ? "var(--muted-foreground)"
+                              : "var(--foreground)",
+                        }}
+                      >
+                        <span
+                          className="inline-flex h-4 w-4 items-center justify-center rounded-full border"
+                          style={{
+                            borderColor: isFailed
+                              ? "var(--destructive)"
+                              : isDone
+                                ? "var(--border)"
+                                : "color-mix(in oklch, var(--primary) 55%, var(--border))",
+                            background: isDone
+                              ? "var(--muted)"
+                              : isInProgress
+                                ? "color-mix(in oklch, var(--primary) 15%, transparent)"
+                                : "transparent",
+                          }}
+                        >
+                          {isDone ? (
+                            <span className="text-[10px]">OK</span>
+                          ) : isInProgress ? (
+                            <HugeiconsIcon
+                              icon={Loading03Icon}
+                              size={10}
+                              className="animate-spin"
+                            />
+                          ) : isFailed ? (
+                            <span className="text-[10px]">!!</span>
+                          ) : (
+                            <span className="text-[10px]">..</span>
+                          )}
+                        </span>
+                        <span className="truncate">{task.description}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              {liveWorkflowStatus.progressLog.length > 0 && (
+                <p
+                  className="mt-2 truncate text-[10px]"
+                  style={{ color: "var(--muted-foreground)" }}
+                >
+                  {
+                    liveWorkflowStatus.progressLog[
+                      liveWorkflowStatus.progressLog.length - 1
+                    ]
+                  }
+                </p>
+              )}
+            </div>
+          )}
+
+          {(status === "submitted" || status === "streaming") && (
+            <div
+              className="flex items-center gap-2 rounded-md px-2 py-1 text-[11px]"
+              style={{
+                color: "var(--muted-foreground)",
+                background:
+                  "color-mix(in oklch, var(--primary) 8%, transparent)",
+                border:
+                  "1px solid color-mix(in oklch, var(--primary) 25%, var(--border))",
+              }}
+            >
+              <HugeiconsIcon
+                icon={Loading03Icon}
+                size={12}
+                className="animate-spin"
+              />
+              <span>
+                Running autonomous workflow (planning, coding, verification).
+                Large requests can take a few minutes.
+              </span>
+            </div>
+          )}
+
           <ComposerPrimitive.Root
             className="flex w-full items-end gap-2 rounded-xl p-1 transition-all duration-200"
             style={{
