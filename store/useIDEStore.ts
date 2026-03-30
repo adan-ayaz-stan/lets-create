@@ -14,6 +14,7 @@ interface IDEStore {
   // 1. Core WebContainer & Process State
   wcInstance: WebContainer | null
   bootStatus: "idle" | "booting" | "ready" | "error"
+  isDevServerRestarting: boolean
   devProcess: WebContainerProcess | null
   previewUrl: string | null
   isAIGenerating: boolean
@@ -134,6 +135,7 @@ function getBlockedCommandReason(
 export const useIDEStore = create<IDEStore>((set, get) => ({
   wcInstance: null,
   bootStatus: "idle",
+  isDevServerRestarting: false,
   devProcess: null,
   previewUrl: null,
   isAIGenerating: false,
@@ -238,6 +240,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       activeFilePath: null,
       activeWorkspaceTab: "preview",
       bootStatus: "booting",
+      isDevServerRestarting: false,
     })
 
     if (devProcess) {
@@ -487,7 +490,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
         `\n\r[WebContainer] Restarting dev server${reasonText}...\n\r`
       )
 
-      set({ bootStatus: "booting" })
+      set({ bootStatus: "booting", isDevServerRestarting: true })
 
       try {
         if (devProcess) {
@@ -498,7 +501,11 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
 
         const startProcess = await wcInstance.spawn("npm", ["run", "dev"])
 
-        set({ devProcess: startProcess, bootStatus: "ready" })
+        set({
+          devProcess: startProcess,
+          bootStatus: "ready",
+          isDevServerRestarting: false,
+        })
 
         startProcess.output
           .pipeTo(new WritableStream({ write: appendTerminal }))
@@ -513,7 +520,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
             appendTerminal(
               `\n\r[WebContainer] Dev server exited with code ${exitCode}.\n\r`
             )
-            set({ bootStatus: "error" })
+            set({ bootStatus: "error", isDevServerRestarting: false })
           }
         })
 
@@ -523,7 +530,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
         appendTerminal(
           `\n\r[WebContainer] Failed to restart dev server: ${message}\n\r`
         )
-        set({ bootStatus: "error" })
+        set({ bootStatus: "error", isDevServerRestarting: false })
         throw error
       }
     })()

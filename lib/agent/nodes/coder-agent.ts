@@ -1,3 +1,4 @@
+import { appConfig } from "@/config/app.config"
 import { getModel } from "@/lib/ai"
 import { applyAIPatch } from "@/lib/patch-utils"
 import { generateText, tool } from "ai"
@@ -25,7 +26,7 @@ export async function coderAgentNode(state: typeof AgentState.State) {
 
   try {
     const { text } = await generateText({
-      model: getModel("moonshotai/moonshot-v1-8k"),
+      model: getModel(appConfig.ai.defaultModel),
       system: `You are an elite Frontend Engineer. Execute the following task:
 TASK: ${task.description}
 TARGET FILE: ${task.fileToCreate}

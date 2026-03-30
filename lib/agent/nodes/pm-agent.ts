@@ -1,3 +1,4 @@
+import { appConfig } from "@/config/app.config"
 import { getModel } from "@/lib/ai"
 import { generateObject } from "ai"
 import { z } from "zod"
@@ -8,7 +9,7 @@ export async function pmAgentNode(state: typeof AgentState.State) {
   const availableFiles = Object.keys(vfsSnapshot).join(", ")
 
   const { object } = await generateObject({
-    model: getModel("moonshotai/moonshot-v1-8k"),
+    model: getModel(appConfig.ai.defaultModel),
     system: `You are a Lead Software Architect. Break the user's request into atomic, bottom-up coding tasks.
     RULES:
     1. Bottom-Up: Create independent child components before parent components.

@@ -2,7 +2,12 @@ import { AnimatePresence, motion } from "motion/react"
 import BootingAnimation from "./BootingAnimation"
 import GeneratingAnimation from "./GeneratingAnimation"
 
-export type PreviewOverlayMode = "booting" | "generating" | "error" | null
+export type PreviewOverlayMode =
+  | "booting"
+  | "restarting"
+  | "generating"
+  | "error"
+  | null
 
 interface PreviewStateOverlayProps {
   mode: PreviewOverlayMode
@@ -36,6 +41,14 @@ export default function PreviewStateOverlay({
           />
 
           {mode === "booting" && <BootingAnimation />}
+          {mode === "restarting" && (
+            <div className="flex flex-col items-center gap-3 text-center">
+              <BootingAnimation />
+              <p className="text-xs" style={{ color: "#93c5fd" }}>
+                Restarting dev server to refresh preview...
+              </p>
+            </div>
+          )}
           {mode === "generating" && <GeneratingAnimation />}
 
           {mode === "error" && (

@@ -7,6 +7,9 @@ import PreviewStateOverlay, {
 export default function PreviewWindow() {
   const previewUrl = useIDEStore((state) => state.previewUrl)
   const bootStatus = useIDEStore((state) => state.bootStatus)
+  const isDevServerRestarting = useIDEStore(
+    (state) => state.isDevServerRestarting
+  )
   const isGenerating = useIDEStore((state) => state.isAIGenerating)
 
   const showBooting = bootStatus === "booting"
@@ -14,13 +17,15 @@ export default function PreviewWindow() {
   const showError = bootStatus === "error"
   const overlayMode: PreviewOverlayMode = showError
     ? "error"
-    : showBooting
-      ? "booting"
-      : showGenerating
-        ? "generating"
-        : null
+    : isDevServerRestarting
+      ? "restarting"
+      : showBooting
+        ? "booting"
+        : showGenerating
+          ? "generating"
+          : null
   const isOverlayActive = overlayMode !== null
-  const shouldShowPreview = Boolean(previewUrl) && !isOverlayActive
+  const shouldShowPreview = Boolean(previewUrl)
 
   const statusDotColor =
     overlayMode === "error"
@@ -33,8 +38,9 @@ export default function PreviewWindow() {
             ? "#22c55e"
             : "#334155"
 
-  const statusText =
-    overlayMode === "generating"
+  const statusText = isDevServerRestarting
+    ? "Restarting dev server..."
+    : overlayMode === "generating"
       ? "AI generating changes..."
       : overlayMode === "booting"
         ? "Booting environment..."

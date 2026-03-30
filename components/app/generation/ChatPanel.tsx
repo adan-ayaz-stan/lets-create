@@ -33,6 +33,9 @@ interface ChatPanelProps {
   autoSubmit?: boolean
 }
 
+const RESTART_REQUIRED_FILE_PATTERN =
+  /(^|\/)(vite\.config\.(js|ts|mjs|cjs)|tailwind\.config\.(js|ts|mjs|cjs)|postcss\.config\.(js|ts|mjs|cjs)|package\.json)$/
+
 function getAssistantText(parts: unknown[]): string {
   return parts
     .filter(
@@ -283,6 +286,9 @@ export default function ChatPanel({
     const changedFiles = Array.isArray(autonomousPart.output.changedFiles)
       ? autonomousPart.output.changedFiles
       : []
+    const shouldRestart = changedFiles.some((path) =>
+      RESTART_REQUIRED_FILE_PATTERN.test(path)
+    )
 
     useIDEStore
       .getState()
@@ -294,6 +300,18 @@ export default function ChatPanel({
               ? `${changedFiles.length} file(s) updated from autonomous workflow.`
               : "Autonomous workflow reported no changed files.",
         })
+
+        if (shouldRestart) {
+          return useIDEStore
+            .getState()
+            .restartDevServer("Config file changed by autonomous workflow")
+            .then(() => {
+              toast.success("Dev server restarted", {
+                description:
+                  "Configuration files changed, so preview was restarted safely.",
+              })
+            })
+        }
       })
       .catch((error) => {
         toast.error("Failed to sync workspace", {
