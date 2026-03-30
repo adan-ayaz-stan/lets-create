@@ -84,13 +84,14 @@ export default function ChatPanel({
   const hasAutoSubmitted = useRef(false)
   const lastScannedLength = useRef(0)
   const lastAutoSubmitSignature = useRef<string | null>(null)
+  const lastAutonomousSyncToken = useRef<string | null>(null)
 
   const chat = useChat({
     id: sessionId,
     messages: initialMessages,
     transport: new DefaultChatTransport({
       api: "/website-builder/api/chat",
-      body: { projectId, sessionId, model },
+      body: { projectId, sessionId, model, executionMode: "autonomous" },
     }),
     sendAutomaticallyWhen: ({ messages }) => {
       const lastMessage = messages[messages.length - 1]
@@ -112,6 +113,10 @@ export default function ChatPanel({
       // If no tools were called, do not auto-submit
       if (toolParts.length === 0) return false
 
+      const hasAutonomousTool = toolParts.some(
+        (part) => part.type === "tool-runAutonomousWorkflow"
+      )
+
       // Only resubmit if ALL tools have successfully completed or errored out
       const allToolsFinished = toolParts.every(
         (part) =>
@@ -120,6 +125,8 @@ export default function ChatPanel({
       )
 
       if (!allToolsFinished) return false
+
+      if (hasAutonomousTool) return false
 
       // If the assistant already produced a final-looking summary,
       // do not auto-resubmit the same turn.
@@ -195,6 +202,24 @@ export default function ChatPanel({
             result = { success: true, message: `Executed ${command}` }
             break
           }
+          case "restartDevServer": {
+            const { reason } = (input || {}) as { reason?: string }
+            await store.restartDevServer(reason)
+            result = {
+              success: true,
+              message: reason
+                ? `Dev server restarted (${reason}).`
+                : "Dev server restarted.",
+            }
+            break
+          }
+          case "runAutonomousWorkflow": {
+            result = {
+              success: true,
+              message: "Autonomous workflow executes on the server.",
+            }
+            break
+          }
           default:
             result = { error: "Unknown tool" }
         }
@@ -232,6 +257,50 @@ export default function ChatPanel({
       router.replace(`?${newParams.toString()}`, { scroll: false })
     }
   }, [autoSubmit, bootStatus, messages, sendMessage, router, searchParams])
+
+  useEffect(() => {
+    const lastMessage = messages[messages.length - 1]
+    if (!lastMessage || !Array.isArray(lastMessage.parts)) return
+
+    const autonomousPart = lastMessage.parts.find(
+      (part: any) =>
+        part?.type === "tool-runAutonomousWorkflow" &&
+        part?.state === "output-available"
+    ) as
+      | {
+          output?: {
+            changedFiles?: string[]
+            syncToken?: string
+          }
+        }
+      | undefined
+
+    if (!autonomousPart?.output?.syncToken) return
+    if (autonomousPart.output.syncToken === lastAutonomousSyncToken.current)
+      return
+
+    lastAutonomousSyncToken.current = autonomousPart.output.syncToken
+    const changedFiles = Array.isArray(autonomousPart.output.changedFiles)
+      ? autonomousPart.output.changedFiles
+      : []
+
+    useIDEStore
+      .getState()
+      .syncProjectFilesFromServer(projectId, changedFiles)
+      .then(() => {
+        toast.success("Workspace synced", {
+          description:
+            changedFiles.length > 0
+              ? `${changedFiles.length} file(s) updated from autonomous workflow.`
+              : "Autonomous workflow reported no changed files.",
+        })
+      })
+      .catch((error) => {
+        toast.error("Failed to sync workspace", {
+          description: String(error),
+        })
+      })
+  }, [messages, projectId])
 
   useEffect(() => {
     if (terminalOutput.length > lastScannedLength.current) {

@@ -1,105 +1,64 @@
-import pool from "@/lib/db"
-import type { ChatSession, FileRow, MessageRow, Project } from "@/lib/types"
+/**
+ * lib/db/queries.ts
+ *
+ * All database access for the Let's Create builder.
+ * Uses the Supabase service-role client for server-side calls
+ * (API routes, Inngest functions) so RLS is bypassed safely.
+ *
+ * Import the user-scoped client from @/lib/server for anything
+ * that should respect RLS (e.g. direct client reads).
+ */
 
-export type WebContainerQueueType = "run-command" | "install-packages" | "restart-vite"
+import { createClient } from "@/lib/server" // service_role client
+import type { Database } from "../database.types"
 
-export interface WebContainerQueueItem {
-  id: string
-  sandbox_id: string
-  queue_type: WebContainerQueueType
-  command: string | null
-  args: string[]
-  cwd: string | null
-  created_at: string
-  consumed_at: string | null
+type Project = Database["public"]["Tables"]["lc_projects"]["Row"]
+type ProjectFile = Database["public"]["Tables"]["lc_files"]["Row"]
+type ChatSession = Database["public"]["Tables"]["lc_chat_sessions"]["Row"]
+type Message = Database["public"]["Tables"]["lc_messages"]["Row"]
+type AgentRun = Database["public"]["Tables"]["lc_agent_runs"]["Row"]
+type AgentRunStatus =
+  Database["public"]["Tables"]["lc_agent_runs"]["Row"]["status"]
+type AgentTask = Database["public"]["Tables"]["lc_agent_tasks"]["Row"]
+type AgentTaskStatus =
+  Database["public"]["Tables"]["lc_agent_tasks"]["Row"]["status"]
+type BuildResult = Database["public"]["Tables"]["lc_build_results"]["Row"]
+type BuildResultError =
+  Database["public"]["Tables"]["lc_build_results"]["Row"]["errors"]
+type HumanReview = Database["public"]["Tables"]["lc_human_reviews"]["Row"]
+type ProgressLevel =
+  Database["public"]["Tables"]["lc_agent_progress"]["Row"]["level"]
+type AgentProgress = Database["public"]["Tables"]["lc_agent_progress"]["Row"]
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function unwrap<T>(data: T | null, error: { message: string } | null): T {
+  if (error) throw new Error(error.message)
+  if (data === null) throw new Error("No data returned")
+  return data
 }
 
-async function cleanupWebContainerQueue(): Promise<void> {
-  await pool.query(
-    `DELETE FROM lc_webcontainer_queue
-     WHERE (consumed_at IS NOT NULL AND consumed_at < NOW() - INTERVAL '24 hours')
-        OR (consumed_at IS NULL AND created_at < NOW() - INTERVAL '2 hours')`
-  )
-}
-
-export async function enqueueWebContainerCommand(input: {
-  id: string
-  sandboxId: string
-  queueType: WebContainerQueueType
-  command?: string | null
-  args?: string[]
-  cwd?: string | null
-}): Promise<void> {
-  await pool.query(
-    `INSERT INTO lc_webcontainer_queue (id, sandbox_id, queue_type, command, args, cwd)
-     VALUES ($1, $2, $3, $4, $5::jsonb, $6)`,
-    [
-      input.id,
-      input.sandboxId,
-      input.queueType,
-      input.command ?? null,
-      JSON.stringify(input.args ?? []),
-      input.cwd ?? null,
-    ]
-  )
-
-  // Fire-and-forget cleanup to keep table size bounded.
-  cleanupWebContainerQueue().catch(() => {})
-}
-
-export async function dequeueWebContainerCommands(input: {
-  sandboxId: string
-  queueType: WebContainerQueueType
-  limit?: number
-}): Promise<WebContainerQueueItem[]> {
-  const limit = Math.max(1, Math.min(input.limit ?? 50, 100))
-  const { rows } = await pool.query(
-    `WITH next_items AS (
-       SELECT id
-       FROM lc_webcontainer_queue
-       WHERE sandbox_id = $1
-         AND queue_type = $2
-         AND consumed_at IS NULL
-       ORDER BY created_at ASC
-       LIMIT $3
-       FOR UPDATE SKIP LOCKED
-     )
-     UPDATE lc_webcontainer_queue q
-     SET consumed_at = NOW()
-     FROM next_items
-     WHERE q.id = next_items.id
-     RETURNING q.id, q.sandbox_id, q.queue_type, q.command, q.args, q.cwd, q.created_at, q.consumed_at`,
-    [input.sandboxId, input.queueType, limit]
-  )
-
-  return rows.map((row) => ({
-    id: row.id,
-    sandbox_id: row.sandbox_id,
-    queue_type: row.queue_type,
-    command: row.command,
-    args: Array.isArray(row.args) ? row.args : [],
-    cwd: row.cwd,
-    created_at: row.created_at,
-    consumed_at: row.consumed_at,
-  }))
-}
-
-// ── Projects ──
+// ─── Projects ─────────────────────────────────────────────────────────────────
 
 export async function getProjects(userId: string): Promise<Project[]> {
-  const { rows } = await pool.query(
-    `SELECT * FROM lc_projects WHERE user_id = $1 ORDER BY updated_at DESC`,
-    [userId]
-  )
-  return rows
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_projects")
+    .select("*")
+    .eq("user_id", userId)
+    .order("updated_at", { ascending: false })
+  return unwrap(data, error) as Project[]
 }
 
 export async function getProject(id: string): Promise<Project | null> {
-  const { rows } = await pool.query(
-    `SELECT * FROM lc_projects WHERE id = $1`,
-    [id]
-  )
-  return rows[0] ?? null
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_projects")
+    .select("*")
+    .eq("id", id)
+    .single()
+  if (error?.code === "PGRST116") return null // not found
+  return unwrap(data, error) as Project
 }
 
 export async function createProject(
@@ -107,191 +66,550 @@ export async function createProject(
   name: string,
   description = ""
 ): Promise<Project> {
-  const { rows } = await pool.query(
-    `INSERT INTO lc_projects (user_id, name, description)
-     VALUES ($1, $2, $3)
-     RETURNING *`,
-    [userId, name, description]
-  )
-  return rows[0]
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_projects")
+    .insert({ user_id: userId, name, description })
+    .select()
+    .single()
+  return unwrap(data, error) as Project
 }
 
 export async function updateProject(
   id: string,
-  updates: { name?: string; description?: string }
+  updates: Partial<Pick<Project, "name" | "description">>
 ): Promise<Project> {
-  const fields: string[] = []
-  const values: unknown[] = []
-  let i = 1
-
-  if (updates.name !== undefined) {
-    fields.push(`name = $${i++}`)
-    values.push(updates.name)
-  }
-  if (updates.description !== undefined) {
-    fields.push(`description = $${i++}`)
-    values.push(updates.description)
-  }
-  fields.push(`updated_at = NOW()`)
-  values.push(id)
-
-  const { rows } = await pool.query(
-    `UPDATE lc_projects SET ${fields.join(", ")} WHERE id = $${i} RETURNING *`,
-    values
-  )
-  return rows[0]
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_projects")
+    .update({ ...updates, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select()
+    .single()
+  return unwrap(data, error) as Project
 }
 
 export async function deleteProject(id: string): Promise<void> {
-  await pool.query(`DELETE FROM lc_projects WHERE id = $1`, [id])
+  const db = await createClient()
+  const { error } = await db.from("lc_projects").delete().eq("id", id)
+  if (error) throw new Error(error.message)
 }
 
-// ── Files ──
+// ─── Project Files ────────────────────────────────────────────────────────────
 
-export async function getProjectFiles(projectId: string): Promise<FileRow[]> {
-  const { rows } = await pool.query(
-    `SELECT * FROM lc_files WHERE project_id = $1 ORDER BY file_path`,
-    [projectId]
-  )
-  return rows
+export async function getProjectFiles(
+  projectId: string
+): Promise<ProjectFile[]> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_files")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("file_path")
+  return unwrap(data, error) as ProjectFile[]
 }
 
-export async function upsertFile(
+export async function upsertProjectFile(
   projectId: string,
   filePath: string,
   content: string
 ): Promise<void> {
-  await pool.query(`SELECT lc_upsert_file($1, $2, $3)`, [
-    projectId,
-    filePath,
-    content,
-  ])
+  const db = await createClient()
+  const { error } = await db.rpc("lc_upsert_file", {
+    p_project_id: projectId,
+    p_file_path: filePath,
+    p_content: content,
+  })
+  if (error) throw new Error(error.message)
 }
 
-export async function upsertFiles(
+export async function upsertProjectFiles(
   projectId: string,
   files: Record<string, string>
 ): Promise<void> {
-  const client = await pool.connect()
-  try {
-    await client.query("BEGIN")
-    for (const [filePath, content] of Object.entries(files)) {
-      await client.query(`SELECT lc_upsert_file($1, $2, $3)`, [
-        projectId,
-        filePath,
-        content,
-      ])
-    }
-    await client.query("COMMIT")
-  } catch (err) {
-    await client.query("ROLLBACK")
-    throw err
-  } finally {
-    client.release()
-  }
-}
-
-export async function deleteFile(
-  projectId: string,
-  filePath: string
-): Promise<void> {
-  await pool.query(
-    `DELETE FROM lc_files WHERE project_id = $1 AND file_path = $2`,
-    [projectId, filePath]
+  // Batch upsert — runs all inserts in parallel
+  await Promise.all(
+    Object.entries(files).map(([path, content]) =>
+      upsertProjectFile(projectId, path, content)
+    )
   )
 }
 
-// ── Chat Sessions ──
+export async function deleteProjectFile(
+  projectId: string,
+  filePath: string
+): Promise<void> {
+  const db = await createClient()
+  const { error } = await db
+    .from("lc_files")
+    .delete()
+    .eq("project_id", projectId)
+    .eq("file_path", filePath)
+  if (error) throw new Error(error.message)
+}
+
+// ─── Chat Sessions ────────────────────────────────────────────────────────────
 
 export async function getChatSessions(
   projectId: string
 ): Promise<ChatSession[]> {
-  const { rows } = await pool.query(
-    `SELECT * FROM lc_chat_sessions WHERE project_id = $1 ORDER BY updated_at DESC`,
-    [projectId]
-  )
-  return rows
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_chat_sessions")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false })
+  return unwrap(data, error) as ChatSession[]
+}
+
+export async function getChatSession(
+  sessionId: string
+): Promise<ChatSession | null> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_chat_sessions")
+    .select("*")
+    .eq("id", sessionId)
+    .single()
+  if (error?.code === "PGRST116") return null
+  return unwrap(data, error) as ChatSession
 }
 
 export async function createChatSession(
   projectId: string,
   title = "New Chat"
 ): Promise<ChatSession> {
-  const { rows } = await pool.query(
-    `INSERT INTO lc_chat_sessions (project_id, title)
-     VALUES ($1, $2)
-     RETURNING *`,
-    [projectId, title]
-  )
-  return rows[0]
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_chat_sessions")
+    .insert({ project_id: projectId, title })
+    .select()
+    .single()
+  return unwrap(data, error) as ChatSession
 }
 
 export async function updateChatSessionTitle(
   sessionId: string,
   title: string
 ): Promise<void> {
-  await pool.query(
-    `UPDATE lc_chat_sessions SET title = $1, updated_at = NOW() WHERE id = $2`,
-    [title, sessionId]
-  )
+  const db = await createClient()
+  const { error } = await db
+    .from("lc_chat_sessions")
+    .update({ title, updated_at: new Date().toISOString() })
+    .eq("id", sessionId)
+  if (error) throw new Error(error.message)
 }
 
 export async function deleteChatSession(sessionId: string): Promise<void> {
-  await pool.query(`DELETE FROM lc_chat_sessions WHERE id = $1`, [sessionId])
+  const db = await createClient()
+  const { error } = await db
+    .from("lc_chat_sessions")
+    .delete()
+    .eq("id", sessionId)
+  if (error) throw new Error(error.message)
 }
 
-// ── Messages ──
+// ─── Messages ─────────────────────────────────────────────────────────────────
 
 export async function getSessionMessages(
   sessionId: string
-): Promise<MessageRow[]> {
-  const { rows } = await pool.query(
-    `SELECT * FROM lc_messages WHERE chat_session_id = $1 ORDER BY created_at ASC`,
-    [sessionId]
-  )
-  return rows
+): Promise<Message[]> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_messages")
+    .select("*")
+    .eq("chat_session_id", sessionId)
+    .order("created_at", { ascending: true })
+  return unwrap(data, error) as Message[]
 }
 
 export async function addMessage(
   projectId: string,
-  chatSessionId: string,
-  role: MessageRow["role"],
+  sessionId: string,
+  role: Message["role"],
   content: string,
-  toolCalls?: MessageRow["tool_calls"],
-  toolResults?: MessageRow["tool_results"]
-): Promise<MessageRow> {
-  const { rows } = await pool.query(
-    `INSERT INTO lc_messages (project_id, chat_session_id, role, content, tool_calls, tool_results)
-     VALUES ($1, $2, $3, $4, $5, $6)
-     RETURNING *`,
-    [
-      projectId,
-      chatSessionId,
+  toolCalls?: unknown,
+  toolResults?: unknown
+): Promise<Message> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_messages")
+    .insert({
+      project_id: projectId,
+      chat_session_id: sessionId,
       role,
       content,
-      toolCalls ? JSON.stringify(toolCalls) : null,
-      toolResults ? JSON.stringify(toolResults) : null,
-    ]
-  )
-  return rows[0]
+      tool_calls: toolCalls ?? null,
+      tool_results: toolResults ?? null,
+    })
+    .select()
+    .single()
+  return unwrap(data, error) as Message
 }
 
-export async function updateProjectTimestamp(id: string): Promise<void> {
-  await pool.query(
-    `UPDATE lc_projects SET updated_at = NOW() WHERE id = $1`,
-    [id]
-  )
+export async function getUserDailyMessageCount(
+  userId: string
+): Promise<number> {
+  const db = await createClient()
+  const startOfDay = new Date()
+  startOfDay.setHours(0, 0, 0, 0)
+
+  // Fetch project IDs for the user
+  const { data: projectData, error: projectError } = await db
+    .from("lc_projects")
+    .select("id")
+    .eq("user_id", userId)
+  if (projectError) throw new Error(projectError.message)
+  const projectIds = projectData?.map((p) => p.id) ?? []
+
+  // Fetch chat session IDs for those projects
+  const { data: sessionData, error: sessionError } = await db
+    .from("lc_chat_sessions")
+    .select("id")
+    .in("project_id", projectIds)
+  if (sessionError) throw new Error(sessionError.message)
+  const sessionIds = sessionData?.map((s) => s.id) ?? []
+
+  // Now fetch message count for those sessions
+  const { count, error } = await db
+    .from("lc_messages")
+    .select("id", { count: "exact", head: true })
+    .eq("role", "user")
+    .gte("created_at", startOfDay.toISOString())
+    .in("chat_session_id", sessionIds)
+
+  if (error) throw new Error(error.message)
+  return count ?? 0
 }
 
-export async function getUserDailyMessageCount(userId: string): Promise<number> {
-  const { rows } = await pool.query(
-    `SELECT COUNT(*)::int as count
-     FROM lc_messages m
-     JOIN lc_projects p ON m.project_id = p.id
-     WHERE p.user_id = $1
-       AND m.role = 'user'
-       AND m.created_at >= NOW() - INTERVAL '24 hours'`,
-    [userId]
-  )
-  return rows[0]?.count || 0
+// ─── Agent Runs ───────────────────────────────────────────────────────────────
+
+export async function createAgentRun(params: {
+  projectId: string
+  chatSessionId: string
+  userId: string
+  userPrompt: string
+  inngestJobId?: string
+  langgraphThreadId?: string
+}): Promise<AgentRun> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_runs")
+    .insert({
+      project_id: params.projectId,
+      chat_session_id: params.chatSessionId,
+      user_id: params.userId,
+      user_prompt: params.userPrompt,
+      inngest_job_id: params.inngestJobId ?? null,
+      langgraph_thread_id: params.langgraphThreadId ?? null,
+      status: "queued",
+    })
+    .select()
+    .single()
+  return unwrap(data, error) as AgentRun
+}
+
+export async function getAgentRun(runId: string): Promise<AgentRun | null> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_runs")
+    .select("*")
+    .eq("id", runId)
+    .single()
+  if (error?.code === "PGRST116") return null
+  return unwrap(data, error) as AgentRun
+}
+
+export async function getAgentRunByThreadId(
+  threadId: string
+): Promise<AgentRun | null> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_runs")
+    .select("*")
+    .eq("langgraph_thread_id", threadId)
+    .single()
+  if (error?.code === "PGRST116") return null
+  return unwrap(data, error) as AgentRun
+}
+
+export async function getProjectAgentRuns(
+  projectId: string,
+  limit = 20
+): Promise<AgentRun[]> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_runs")
+    .select("*")
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false })
+    .limit(limit)
+  return unwrap(data, error) as AgentRun[]
+}
+
+export async function updateAgentRunStatus(
+  runId: string,
+  status: AgentRunStatus,
+  extras?: {
+    errorSummary?: string
+    fixAttempts?: number
+    inngestJobId?: string
+    langgraphThreadId?: string
+  }
+): Promise<void> {
+  const db = await createClient()
+  const update: Record<string, unknown> = { status }
+  if (extras?.errorSummary !== undefined)
+    update.error_summary = extras.errorSummary
+  if (extras?.fixAttempts !== undefined)
+    update.fix_attempts = extras.fixAttempts
+  if (extras?.inngestJobId !== undefined)
+    update.inngest_job_id = extras.inngestJobId
+  if (extras?.langgraphThreadId !== undefined)
+    update.langgraph_thread_id = extras.langgraphThreadId
+
+  const { error } = await db
+    .from("lc_agent_runs")
+    .update(update)
+    .eq("id", runId)
+  if (error) throw new Error(error.message)
+}
+
+// ─── Agent Tasks ──────────────────────────────────────────────────────────────
+
+export async function createAgentTasks(
+  tasks: Array<{
+    agentRunId: string
+    description: string
+    targetFile: string
+    filesToRead?: string[]
+    dependsOn?: string[]
+    blockTemplate?: string
+    executionLayer?: number
+  }>
+): Promise<AgentTask[]> {
+  const db = await createClient()
+  const rows = tasks.map((t) => ({
+    agent_run_id: t.agentRunId,
+    description: t.description,
+    target_file: t.targetFile,
+    files_to_read: t.filesToRead ?? [],
+    depends_on: t.dependsOn ?? [],
+    block_template: t.blockTemplate ?? null,
+    execution_layer: t.executionLayer ?? 0,
+  }))
+
+  const { data, error } = await db.from("lc_agent_tasks").insert(rows).select()
+  return unwrap(data, error) as AgentTask[]
+}
+
+export async function getAgentTasks(runId: string): Promise<AgentTask[]> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_tasks")
+    .select("*")
+    .eq("agent_run_id", runId)
+    .order("execution_layer")
+    .order("created_at")
+  return unwrap(data, error) as AgentTask[]
+}
+
+export async function updateAgentTaskStatus(
+  taskId: string,
+  status: AgentTaskStatus,
+  extras?: {
+    outputSummary?: string
+    errorDetail?: string
+  }
+): Promise<void> {
+  const db = await createClient()
+  const update: Record<string, unknown> = { status }
+  if (status === "in_progress") update.started_at = new Date().toISOString()
+  if (status === "done" || status === "failed" || status === "skipped") {
+    update.completed_at = new Date().toISOString()
+  }
+  if (extras?.outputSummary !== undefined)
+    update.output_summary = extras.outputSummary
+  if (extras?.errorDetail !== undefined)
+    update.error_detail = extras.errorDetail
+
+  const { error } = await db
+    .from("lc_agent_tasks")
+    .update(update)
+    .eq("id", taskId)
+  if (error) throw new Error(error.message)
+}
+
+// ─── Build Results ────────────────────────────────────────────────────────────
+
+export async function createBuildResult(params: {
+  agentRunId: string
+  attempt: number
+  checkType: "typecheck" | "build"
+  success: boolean
+  exitCode?: number
+  rawOutput?: string
+  errors?: BuildResultError[]
+}): Promise<BuildResult> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_build_results")
+    .insert({
+      agent_run_id: params.agentRunId,
+      attempt: params.attempt,
+      check_type: params.checkType,
+      success: params.success,
+      exit_code: params.exitCode ?? null,
+      raw_output: params.rawOutput ?? null,
+      errors: params.errors ?? [],
+    })
+    .select()
+    .single()
+  return unwrap(data, error) as BuildResult
+}
+
+export async function getBuildResults(runId: string): Promise<BuildResult[]> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_build_results")
+    .select("*")
+    .eq("agent_run_id", runId)
+    .order("attempt")
+  return unwrap(data, error) as BuildResult[]
+}
+
+export async function getLatestBuildResult(
+  runId: string
+): Promise<BuildResult | null> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_build_results")
+    .select("*")
+    .eq("agent_run_id", runId)
+    .order("attempt", { ascending: false })
+    .limit(1)
+    .single()
+  if (error?.code === "PGRST116") return null
+  return unwrap(data, error) as BuildResult
+}
+
+// ─── Human Reviews ────────────────────────────────────────────────────────────
+
+export async function createHumanReview(params: {
+  agentRunId: string
+  userId: string
+  reviewPrompt: string
+  filesChanged: string[]
+  buildSummary?: unknown
+}): Promise<HumanReview> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_human_reviews")
+    .insert({
+      agent_run_id: params.agentRunId,
+      user_id: params.userId,
+      review_prompt: params.reviewPrompt,
+      files_changed: params.filesChanged,
+      build_summary: params.buildSummary ?? null,
+    })
+    .select()
+    .single()
+  return unwrap(data, error) as HumanReview
+}
+
+export async function getPendingHumanReview(
+  runId: string
+): Promise<HumanReview | null> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_human_reviews")
+    .select("*")
+    .eq("agent_run_id", runId)
+    .eq("decision", "pending")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .single()
+  if (error?.code === "PGRST116") return null
+  return unwrap(data, error) as HumanReview
+}
+
+export async function getUserPendingReviews(
+  userId: string
+): Promise<HumanReview[]> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_human_reviews")
+    .select("*, lc_agent_runs(project_id, user_prompt)")
+    .eq("user_id", userId)
+    .eq("decision", "pending")
+    .order("created_at", { ascending: false })
+  return unwrap(data, error) as HumanReview[]
+}
+
+export async function resolveHumanReview(
+  reviewId: string,
+  decision: "approved" | "rejected",
+  feedback?: string
+): Promise<HumanReview> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_human_reviews")
+    .update({
+      decision,
+      feedback: feedback ?? null,
+      decided_at: new Date().toISOString(),
+    })
+    .eq("id", reviewId)
+    .select()
+    .single()
+  return unwrap(data, error) as HumanReview
+}
+
+// ─── Agent Progress ───────────────────────────────────────────────────────────
+
+export async function appendProgress(params: {
+  agentRunId: string
+  node: string
+  level: ProgressLevel
+  message: string
+  metadata?: Record<string, unknown>
+}): Promise<AgentProgress> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_progress")
+    .insert({
+      agent_run_id: params.agentRunId,
+      node: params.node,
+      level: params.level,
+      message: params.message,
+      metadata: params.metadata ?? null,
+    })
+    .select()
+    .single()
+  return unwrap(data, error) as AgentProgress
+}
+
+/**
+ * Fetch all progress entries after `afterId`.
+ * Used by the SSE endpoint to stream incremental updates.
+ * Pass afterId = 0 to get everything from the start.
+ */
+export async function getProgressSince(
+  agentRunId: string,
+  afterId = 0
+): Promise<AgentProgress[]> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_progress")
+    .select("*")
+    .eq("agent_run_id", agentRunId)
+    .gt("id", afterId)
+    .order("id", { ascending: true })
+  return unwrap(data, error) as AgentProgress[]
+}
+
+export async function getFullProgressLog(
+  agentRunId: string
+): Promise<AgentProgress[]> {
+  return getProgressSince(agentRunId, 0)
 }

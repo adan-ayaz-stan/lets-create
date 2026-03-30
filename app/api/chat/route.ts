@@ -1,50 +1,26 @@
 import { appConfig } from "@/config/app.config"
+import { runAutonomousWorkflow } from "@/lib/agent/run-autonomous-workflow"
+import { getModel } from "@/lib/ai"
 import {
   addMessage,
   getProject,
   getUserDailyMessageCount,
 } from "@/lib/db/queries"
-import { createGoogleGenerativeAI } from "@ai-sdk/google"
-import { createOpenAI } from "@ai-sdk/openai"
 import { createClient } from "@/lib/server"
-import { createOpenRouter } from "@openrouter/ai-sdk-provider" // <-- Import this
 import { convertToModelMessages, streamText, tool } from "ai"
 import { z } from "zod"
 
-// Use the official provider instead of createOpenAI
-const openrouter = createOpenRouter({
-  apiKey: process.env.OPENROUTER_API_KEY,
-})
-
-const moonshot = createOpenAI({
-  baseURL: "https://api.moonshot.cn/v1",
-  apiKey: process.env.MOONSHOT_API_KEY,
-})
-
-const google = createGoogleGenerativeAI({
-  apiKey: process.env.GEMINI_API_KEY,
-})
-
-function getModel(modelString: string) {
-  const target = modelString || appConfig.ai.defaultModel
-
-  if (target.startsWith("google/")) return google(target.replace("google/", ""))
-  if (target.startsWith("openrouter/"))
-    return openrouter(target.replace("openrouter/", ""))
-  if (target.startsWith("moonshotai/"))
-    return moonshot.chat(target.replace("moonshotai/", ""))
-
-  return openrouter(appConfig.ai.defaultModel.replace("openrouter/", ""))
-}
-
 export async function POST(req: Request) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user) return new Response("Unauthorized", { status: 401 })
   const userId = user.id
 
   const body = await req.json()
   const { messages, projectId, sessionId } = body
+  const executionMode = body.executionMode ?? "autonomous"
   const model = body.config?.modelName || body.model
 
   if (!projectId || !sessionId || !messages) {
@@ -86,14 +62,79 @@ export async function POST(req: Request) {
     }
   }
 
+  const latestUserPrompt =
+    lastMessage &&
+    lastMessage.role === "user" &&
+    Array.isArray(lastMessage.parts)
+      ? lastMessage.parts
+          .filter((part: any) => part.type === "text")
+          .map((part: any) => part.text || "")
+          .join("\n")
+          .trim()
+      : ""
+
   // 3. Pass the mapped coreMessages to streamText
   const result = streamText({
     model: getModel(model),
-    system: `You have access to the user's workspace via tools. Use createFile, patchFile, readFile, searchWorkspace, listDirectory and runCommand to interact with the codebase. ${buildSystemPrompt()}.`,
+    system: `You have access to the user's workspace via tools. Use createFile, patchFile, readFile, searchWorkspace, listDirectory and runCommand to interact with the codebase.
+
+When executionMode is autonomous, call runAutonomousWorkflow first for coding implementation requests, then provide a concise summary based on its output.
+
+${buildSystemPrompt()}.`,
     messages: coreMessages,
     temperature: appConfig.ai.defaultTemperature,
 
     tools: {
+      runAutonomousWorkflow: tool({
+        description:
+          "Run the PM -> Dispatcher -> Coder -> Verifier LangGraph workflow on the project files, persist the resulting files, and return a structured execution summary.",
+        inputSchema: z.object({
+          prompt: z
+            .string()
+            .describe("The user's coding request to execute autonomously"),
+        }),
+        execute: async ({ prompt }) => {
+          if (executionMode !== "autonomous") {
+            return {
+              success: false,
+              changedFiles: [],
+              deletedFiles: [],
+              progressLog: ["Autonomous mode is disabled for this request."],
+              summary: "Autonomous mode disabled.",
+              fixAttempts: 0,
+              buildResult: null,
+              syncToken: `${Date.now()}`,
+            }
+          }
+
+          const workflowPrompt = prompt?.trim() || latestUserPrompt
+          if (!workflowPrompt) {
+            return {
+              success: false,
+              changedFiles: [],
+              deletedFiles: [],
+              progressLog: [
+                "No user prompt available for autonomous workflow.",
+              ],
+              summary: "Autonomous workflow skipped: missing prompt.",
+              fixAttempts: 0,
+              buildResult: null,
+              syncToken: `${Date.now()}`,
+            }
+          }
+
+          const runResult = await runAutonomousWorkflow({
+            projectId,
+            sessionId,
+            userPrompt: workflowPrompt,
+          })
+
+          return {
+            ...runResult,
+            syncToken: `${Date.now()}`,
+          }
+        },
+      }),
       createFile: tool({
         description: "Create a new file in the workspace",
         inputSchema: z.object({
@@ -138,6 +179,16 @@ export async function POST(req: Request) {
             ),
         }),
       }),
+      restartDevServer: tool({
+        description:
+          "Restart the running dev server in WebContainer. Use this when vite/tailwind/postcss config changes require a full restart.",
+        inputSchema: z.object({
+          reason: z
+            .string()
+            .optional()
+            .describe("Optional short reason for the restart"),
+        }),
+      }),
     },
 
     async onFinish({ text, toolCalls, toolResults }) {
@@ -160,7 +211,8 @@ function buildSystemPrompt(): string {
     "You are an elite frontend engineer and UI/UX designer specializing in React, Vite, and Tailwind CSS v3. You build stunning, production-grade websites with pixel-perfect design and performant code.",
     "",
     "## 🛠️ TOOL & WORKFLOW RULES",
-    "- The app is already running on port 5173. NEVER attempt to start, restart, or change the port of the dev server.",
+    "- The app is already running on port 5173. NEVER start/stop/restart it via runCommand.",
+    "- If a full dev-server restart is needed (e.g. tailwind/vite/postcss config changes), use the dedicated restartDevServer tool.",
     "- `runCommand` safety policy: You may only use it for dependency/package management and other one-off non-server tasks.",
     "- STRICTLY FORBIDDEN via `runCommand`: `npm run dev`, `npm run start`, `npm run serve`, `pnpm dev`, `yarn dev`, `bun dev`, `vite`, `vite dev`, `next dev`, or any command that starts a dev server.",
     "- STRICTLY FORBIDDEN: Tailwind initialization commands when Tailwind is already configured (e.g. `npx tailwindcss init`, `tailwindcss init -p`).",

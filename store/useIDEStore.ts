@@ -36,6 +36,7 @@ interface IDEStore {
 
   // runCommand for the AI to install packages
   runCommand: (command: string, args: string[]) => Promise<void>
+  restartDevServer: (reason?: string) => Promise<void>
 
   // 4. VFS & Editor Actions
   setActiveFile: (path: string | null) => void
@@ -51,12 +52,17 @@ interface IDEStore {
   deleteNode: (path: string) => Promise<void>
   readFile: (path: string) => Promise<string | undefined>
   listDirectory: (path: string) => FileSystemNode[]
+  syncProjectFilesFromServer: (
+    projectId: string,
+    paths?: string[]
+  ) => Promise<void>
 
   autoFixEnabled: boolean
   setAutoFixEnabled: (enabled: boolean) => void
 }
 
 let isBooting = false
+let restartInFlight: Promise<void> | null = null
 const isolationReloadKey = "wc:isolation-reload-attempted"
 
 function isIsolationError(message: string): boolean {
@@ -458,6 +464,135 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       const parentDir = node.path.substring(0, node.path.lastIndexOf("/"))
       return parentDir === normalizedPath
     })
+  },
+
+  restartDevServer: async (reason) => {
+    const { wcInstance, devProcess, appendTerminal } = get()
+
+    if (!wcInstance) {
+      throw new Error("WebContainer not initialized")
+    }
+
+    if (restartInFlight) {
+      appendTerminal(
+        "\n\r[WebContainer] Restart already in progress. Waiting...\n\r"
+      )
+      await restartInFlight
+      return
+    }
+
+    restartInFlight = (async () => {
+      const reasonText = reason?.trim() ? ` (${reason.trim()})` : ""
+      appendTerminal(
+        `\n\r[WebContainer] Restarting dev server${reasonText}...\n\r`
+      )
+
+      set({ bootStatus: "booting" })
+
+      try {
+        if (devProcess) {
+          appendTerminal("[WebContainer] Stopping current dev server...\n\r")
+          devProcess.kill()
+          await new Promise((resolve) => setTimeout(resolve, 200))
+        }
+
+        const startProcess = await wcInstance.spawn("npm", ["run", "dev"])
+
+        set({ devProcess: startProcess, bootStatus: "ready" })
+
+        startProcess.output
+          .pipeTo(new WritableStream({ write: appendTerminal }))
+          .catch(() => {
+            appendTerminal(
+              "\n\r[WebContainer] Dev server output stream closed.\n\r"
+            )
+          })
+
+        void startProcess.exit.then((exitCode) => {
+          if (exitCode !== 0) {
+            appendTerminal(
+              `\n\r[WebContainer] Dev server exited with code ${exitCode}.\n\r`
+            )
+            set({ bootStatus: "error" })
+          }
+        })
+
+        appendTerminal("[WebContainer] Dev server restarted successfully.\n\r")
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        appendTerminal(
+          `\n\r[WebContainer] Failed to restart dev server: ${message}\n\r`
+        )
+        set({ bootStatus: "error" })
+        throw error
+      }
+    })()
+
+    try {
+      await restartInFlight
+    } finally {
+      restartInFlight = null
+    }
+  },
+
+  syncProjectFilesFromServer: async (projectId, paths) => {
+    const { wcInstance, vfs } = get()
+    const response = await fetch(
+      `/website-builder/api/projects/${projectId}/files`
+    )
+
+    if (!response.ok) {
+      throw new Error(`Failed to sync files from server: ${response.status}`)
+    }
+
+    const payload = (await response.json()) as {
+      files?: Record<string, string>
+    }
+    const serverFiles = payload.files || {}
+    const targetPaths =
+      paths && paths.length > 0
+        ? paths.filter((path) => path in serverFiles)
+        : Object.keys(serverFiles)
+
+    if (targetPaths.length === 0) return
+
+    const nextVfs = { ...vfs }
+
+    for (const filePath of targetPaths) {
+      const content = serverFiles[filePath] ?? ""
+
+      nextVfs[filePath] = {
+        type: "file",
+        path: filePath,
+        name: filePath.split("/").pop() || filePath,
+        content,
+        lastModified: Date.now(),
+      }
+
+      const parts = filePath.split("/")
+      let currentPath = ""
+      for (let i = 0; i < parts.length - 1; i++) {
+        currentPath = currentPath ? `${currentPath}/${parts[i]}` : parts[i]
+        if (!nextVfs[currentPath]) {
+          nextVfs[currentPath] = {
+            type: "directory",
+            path: currentPath,
+            name: parts[i],
+            lastModified: Date.now(),
+          }
+        }
+      }
+
+      if (wcInstance) {
+        const dirPath = filePath.substring(0, filePath.lastIndexOf("/"))
+        if (dirPath) {
+          await wcInstance.fs.mkdir(dirPath, { recursive: true })
+        }
+        await wcInstance.fs.writeFile(filePath, content)
+      }
+    }
+
+    set({ vfs: nextVfs })
   },
 
   runCommand: async (command: string, args: string[]) => {

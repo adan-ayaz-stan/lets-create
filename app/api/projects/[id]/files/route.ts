@@ -1,4 +1,9 @@
-import { getProject, getProjectFiles, upsertFiles, deleteFile } from "@/lib/db/queries"
+import {
+  deleteProjectFile,
+  getProject,
+  getProjectFiles,
+  upsertProjectFiles,
+} from "@/lib/db/queries"
 import { createClient } from "@/lib/server"
 import { NextResponse } from "next/server"
 
@@ -8,7 +13,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const userId = user.id
@@ -37,7 +44,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
   if (!user)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const userId = user.id
@@ -60,7 +69,7 @@ export async function POST(
       )
     }
 
-    await upsertFiles(id, files)
+    await upsertProjectFiles(id, files)
     return NextResponse.json({ saved: Object.keys(files).length })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })
@@ -73,8 +82,11 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user)
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   const userId = user.id
 
   const { id } = await params
@@ -89,10 +101,13 @@ export async function DELETE(
     const filePath = searchParams.get("path")
 
     if (!filePath) {
-      return NextResponse.json({ error: "File path is required" }, { status: 400 })
+      return NextResponse.json(
+        { error: "File path is required" },
+        { status: 400 }
+      )
     }
 
-    await deleteFile(id, filePath)
+    await deleteProjectFile(id, filePath)
     return new NextResponse(null, { status: 204 })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })
