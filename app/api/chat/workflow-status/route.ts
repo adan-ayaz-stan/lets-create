@@ -1,7 +1,4 @@
-import {
-  buildWorkflowRunKey,
-  getWorkflowStatus,
-} from "@/lib/agent/workflow-status"
+import { getWorkflowStatus } from "../../../../lib/agent/workflow-status"
 import { getProject } from "@/lib/db/queries"
 import { createClient } from "@/lib/server"
 import { NextResponse } from "next/server"
@@ -36,8 +33,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 })
   }
 
-  const runKey = buildWorkflowRunKey(projectId, sessionId)
-  const status = getWorkflowStatus(runKey)
+  const status = await getWorkflowStatus({ projectId, sessionId })
 
   return NextResponse.json({ status })
 }

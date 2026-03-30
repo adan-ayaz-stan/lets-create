@@ -1,4 +1,9 @@
 import { END, START, StateGraph } from "@langchain/langgraph"
+import {
+  appendProgress,
+  updateAgentRunStatus,
+  updateAgentTaskStatus,
+} from "@/lib/db/queries"
 import { coderAgentNode } from "./nodes/coder-agent"
 import { dispatcherNode } from "./nodes/dispatcher"
 import { importResolverNode } from "./nodes/import-resolver"
@@ -6,7 +11,6 @@ import { pmAgentNode } from "./nodes/pm-agent"
 import { verifierNode } from "./nodes/verifier"
 import { isRetryableModelError } from "./retry-utils"
 import { AgentState } from "./state"
-import { updateWorkflowNodeStatus } from "./workflow-status"
 
 type AgentStateType = typeof AgentState.State
 type NodeUpdate = Partial<AgentStateType> & Record<string, unknown>
@@ -60,13 +64,84 @@ function withLiveStatus(
     const update = await node(state)
     const taskView = buildTaskView(state, update)
 
-    updateWorkflowNodeStatus(state.liveRunKey, {
-      nodeName,
-      currentTaskId: taskView.currentTaskId,
-      currentTaskDescription: taskView.currentTaskDescription,
-      tasks: taskView.tasks,
-      progressLog: update.progressLog || [],
-    })
+    const mergedTaskDbIds = {
+      ...state.taskDbIds,
+      ...((update.taskDbIds as Record<string, string> | undefined) || {}),
+    }
+
+    if (state.agentRunId) {
+      const runStatusByNode: Record<
+        string,
+        "planning" | "executing" | "verifying" | "fixing"
+      > = {
+        pmAgent: "planning",
+        dispatcher: "executing",
+        coderAgent: "executing",
+        verifier: "verifying",
+        importResolver: "fixing",
+      }
+
+      const nextRunStatus = runStatusByNode[nodeName]
+      if (nextRunStatus) {
+        await updateAgentRunStatus(state.agentRunId, nextRunStatus)
+      }
+
+      const previousTasksById = Object.fromEntries(
+        state.tasks.map((task) => [task.id, task])
+      )
+      const nextTasks = (update.tasks as AgentStateType["tasks"] | undefined) ||
+        state.tasks
+
+      for (const nextTask of nextTasks) {
+        const previousTask = previousTasksById[nextTask.id]
+        const dbTaskId = mergedTaskDbIds[nextTask.id]
+        if (!dbTaskId || !previousTask) continue
+        if (previousTask.status === nextTask.status) continue
+
+        await updateAgentTaskStatus(dbTaskId, nextTask.status, {
+          outputSummary: nextTask.status === "done" ? nextTask.output : undefined,
+          errorDetail: nextTask.status === "failed" ? nextTask.output : undefined,
+        })
+      }
+
+      if (taskView.currentTaskId) {
+        const currentDbTaskId = mergedTaskDbIds[taskView.currentTaskId]
+        const nextTaskById = Object.fromEntries(
+          nextTasks.map((task) => [task.id, task])
+        )
+        const currentGraphTask = nextTaskById[taskView.currentTaskId]
+        const shouldMarkInProgress =
+          currentGraphTask &&
+          (currentGraphTask.status === "pending" ||
+            currentGraphTask.status === "in_progress")
+
+        if (currentDbTaskId && shouldMarkInProgress) {
+          await updateAgentTaskStatus(currentDbTaskId, "in_progress")
+        }
+      }
+
+      const progressMessages =
+        (update.progressLog as string[] | undefined) &&
+        Array.isArray(update.progressLog)
+          ? update.progressLog
+          : []
+
+      for (const message of progressMessages) {
+        await appendProgress({
+          agentRunId: state.agentRunId,
+          node: nodeName,
+          level: "info",
+          message,
+          metadata: {
+            currentTaskId: taskView.currentTaskId,
+            currentTaskDescription: taskView.currentTaskDescription,
+            taskCount: taskView.tasks.length,
+            taskDoneCount: taskView.tasks.filter((task) => task.status === "done")
+              .length,
+          },
+        })
+      }
+    }
 
     return update
   }

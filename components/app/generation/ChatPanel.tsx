@@ -23,6 +23,7 @@ import { toast } from "sonner"
 
 import { ModelSelector } from "@/components/model-selector"
 import { appConfig } from "@/config/app.config"
+import { createClient as createSupabaseClient } from "@/lib/client"
 import AssistantMessage from "../chat-panel/AssistantMessage"
 import UserMessage from "../chat-panel/UserMessage"
 
@@ -47,6 +48,7 @@ type WorkflowTaskView = {
 }
 
 type WorkflowLiveStatus = {
+  runId: string
   status: "running" | "completed" | "failed"
   currentNode: string | null
   currentTaskId: string | null
@@ -54,6 +56,11 @@ type WorkflowLiveStatus = {
   tasks: WorkflowTaskView[]
   progressLog: string[]
   durationMs: number
+  nodeTimings: Array<{
+    node: string
+    eventCount: number
+    durationMs: number
+  }>
 }
 
 function getAssistantText(parts: unknown[]): string {
@@ -362,13 +369,14 @@ export default function ChatPanel({
   }, [messages, projectId, bumpPreviewRefreshVersion])
 
   useEffect(() => {
-    const shouldPoll = status === "submitted" || status === "streaming"
-    if (!shouldPoll) return
-
+    const supabase = createSupabaseClient()
+    let runChannel: ReturnType<typeof supabase.channel> | null = null
+    let taskChannel: ReturnType<typeof supabase.channel> | null = null
+    let progressChannel: ReturnType<typeof supabase.channel> | null = null
+    let currentRunId: string | null = null
     let isActive = true
-    let intervalId: ReturnType<typeof setInterval> | null = null
 
-    const poll = async () => {
+    const fetchSnapshot = async () => {
       try {
         const response = await fetch(
           `/api/chat/workflow-status?projectId=${encodeURIComponent(projectId)}&sessionId=${encodeURIComponent(sessionId)}`,
@@ -382,19 +390,83 @@ export default function ChatPanel({
 
         if (!isActive) return
         setLiveWorkflowStatus(payload.status)
+
+        const nextRunId = payload.status?.runId || null
+        if (!nextRunId || nextRunId === currentRunId) return
+
+        currentRunId = nextRunId
+
+        if (taskChannel) {
+          supabase.removeChannel(taskChannel)
+          taskChannel = null
+        }
+
+        if (progressChannel) {
+          supabase.removeChannel(progressChannel)
+          progressChannel = null
+        }
+
+        taskChannel = supabase
+          .channel(`workflow-tasks-${nextRunId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "lc_agent_tasks",
+              filter: `agent_run_id=eq.${nextRunId}`,
+            },
+            () => {
+              fetchSnapshot()
+            }
+          )
+          .subscribe()
+
+        progressChannel = supabase
+          .channel(`workflow-progress-${nextRunId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "lc_agent_progress",
+              filter: `agent_run_id=eq.${nextRunId}`,
+            },
+            () => {
+              fetchSnapshot()
+            }
+          )
+          .subscribe()
       } catch {
-        // Intentionally ignore polling errors for transient network/server hiccups.
+        // Ignore transient realtime fetch errors.
       }
     }
 
-    poll()
-    intervalId = setInterval(poll, 1200)
+    runChannel = supabase
+      .channel(`workflow-runs-${projectId}-${sessionId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "lc_agent_runs",
+          filter: `chat_session_id=eq.${sessionId}`,
+        },
+        () => {
+          fetchSnapshot()
+        }
+      )
+      .subscribe()
+
+    fetchSnapshot()
 
     return () => {
       isActive = false
-      if (intervalId) clearInterval(intervalId)
+      if (runChannel) supabase.removeChannel(runChannel)
+      if (taskChannel) supabase.removeChannel(taskChannel)
+      if (progressChannel) supabase.removeChannel(progressChannel)
     }
-  }, [status, projectId, sessionId])
+  }, [projectId, sessionId])
 
   useEffect(() => {
     if (terminalOutput.length > lastScannedLength.current) {
@@ -685,6 +757,25 @@ export default function ChatPanel({
                     ]
                   }
                 </p>
+              )}
+
+              {liveWorkflowStatus.nodeTimings.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {liveWorkflowStatus.nodeTimings.map((timing) => (
+                    <span
+                      key={timing.node}
+                      className="rounded-md px-1.5 py-0.5 text-[10px]"
+                      style={{
+                        color: "var(--muted-foreground)",
+                        border: "1px solid var(--border)",
+                        background:
+                          "color-mix(in oklch, var(--muted) 45%, transparent)",
+                      }}
+                    >
+                      {timing.node}: {Math.max(0, Math.round(timing.durationMs / 1000))}s ({timing.eventCount})
+                    </span>
+                  ))}
+                </div>
               )}
             </div>
           )}

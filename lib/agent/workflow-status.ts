@@ -1,11 +1,25 @@
+import {
+  getAgentTasks,
+  getFullProgressLog,
+  getLatestAgentRunForSession,
+} from "@/lib/db/queries"
+
 type WorkflowTaskView = {
   id: string
   description: string
   status: "pending" | "in_progress" | "done" | "failed"
 }
 
+type NodeTiming = {
+  node: string
+  eventCount: number
+  firstSeenAt: string
+  lastSeenAt: string
+  durationMs: number
+}
+
 export type WorkflowLiveStatus = {
-  runKey: string
+  runId: string
   projectId: string
   sessionId: string
   status: "running" | "completed" | "failed"
@@ -17,127 +31,130 @@ export type WorkflowLiveStatus = {
   startedAt: number
   updatedAt: number
   durationMs: number
+  nodeTimings: NodeTiming[]
   summary?: string
   error?: string
 }
 
-type NodeUpdate = {
-  nodeName: string
-  currentTaskId: string | null
-  currentTaskDescription: string | null
-  tasks: WorkflowTaskView[]
-  progressLog: string[]
+function toMillis(value: string | null): number {
+  if (!value) return Date.now()
+  const asMillis = Date.parse(value)
+  return Number.isFinite(asMillis) ? asMillis : Date.now()
 }
 
-const WORKFLOW_STATUS_TTL_MS = 15 * 60 * 1000
-const workflowStatusMap = new Map<string, WorkflowLiveStatus>()
+function toLiveStatus(
+  run: {
+    id: string
+    project_id: string
+    chat_session_id: string
+    status: string
+    error_summary: string | null
+    created_at: string
+    updated_at: string
+  },
+  tasks: Array<{
+    id: string
+    description: string
+    status: string
+    started_at: string | null
+  }>,
+  progressRows: Array<{ node: string; message: string; created_at: string }>
+): WorkflowLiveStatus {
+  const startedAt = toMillis(run.created_at)
+  const updatedAt = toMillis(run.updated_at)
+  const durationMs = Math.max(0, updatedAt - startedAt)
 
-function cleanupExpiredEntries(now: number) {
-  for (const [key, value] of workflowStatusMap.entries()) {
-    if (now - value.updatedAt > WORKFLOW_STATUS_TTL_MS) {
-      workflowStatusMap.delete(key)
+  const normalizedStatus: WorkflowLiveStatus["status"] =
+    run.status === "completed"
+      ? "completed"
+      : run.status === "failed"
+        ? "failed"
+        : "running"
+
+  const currentTask = [...tasks]
+    .filter((task) => task.status === "in_progress")
+    .sort((a, b) => toMillis(b.started_at) - toMillis(a.started_at))[0]
+
+  const currentNode =
+    progressRows.length > 0 ? progressRows[progressRows.length - 1].node : null
+
+  const progressLog = progressRows
+    .slice(-100)
+    .map((entry) => `[${entry.node}] ${entry.message}`)
+
+  const timingsByNode = new Map<
+    string,
+    { first: number; last: number; count: number }
+  >()
+
+  for (const row of progressRows) {
+    const createdAt = toMillis(row.created_at)
+    const existing = timingsByNode.get(row.node)
+    if (!existing) {
+      timingsByNode.set(row.node, {
+        first: createdAt,
+        last: createdAt,
+        count: 1,
+      })
+      continue
     }
+
+    timingsByNode.set(row.node, {
+      first: Math.min(existing.first, createdAt),
+      last: Math.max(existing.last, createdAt),
+      count: existing.count + 1,
+    })
+  }
+
+  const nodeTimings: NodeTiming[] = [...timingsByNode.entries()]
+    .map(([node, stats]) => ({
+      node,
+      eventCount: stats.count,
+      firstSeenAt: new Date(stats.first).toISOString(),
+      lastSeenAt: new Date(stats.last).toISOString(),
+      durationMs: Math.max(0, stats.last - stats.first),
+    }))
+    .sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt))
+
+  return {
+    runId: run.id,
+    projectId: run.project_id,
+    sessionId: run.chat_session_id,
+    status: normalizedStatus,
+    currentNode,
+    currentTaskId: currentTask?.id || null,
+    currentTaskDescription: currentTask?.description || null,
+    tasks: tasks.map((task) => ({
+      id: task.id,
+      description: task.description,
+      status:
+        task.status === "in_progress" ||
+        task.status === "done" ||
+        task.status === "failed"
+          ? task.status
+          : "pending",
+    })),
+    progressLog,
+    startedAt,
+    updatedAt,
+    durationMs,
+    nodeTimings,
+    summary: progressLog[progressLog.length - 1],
+    error: run.error_summary || undefined,
   }
 }
 
-export function buildWorkflowRunKey(projectId: string, sessionId: string) {
-  return `${projectId}:${sessionId}`
-}
-
-export function beginWorkflowStatus(args: {
-  runKey: string
+export async function getWorkflowStatus(params: {
   projectId: string
   sessionId: string
-}) {
-  const now = Date.now()
-  cleanupExpiredEntries(now)
+}): Promise<WorkflowLiveStatus | null> {
+  const run = await getLatestAgentRunForSession(params.projectId, params.sessionId)
+  if (!run) return null
 
-  workflowStatusMap.set(args.runKey, {
-    runKey: args.runKey,
-    projectId: args.projectId,
-    sessionId: args.sessionId,
-    status: "running",
-    currentNode: "pmAgent",
-    currentTaskId: null,
-    currentTaskDescription: null,
-    tasks: [],
-    progressLog: ["Workflow started."],
-    startedAt: now,
-    updatedAt: now,
-    durationMs: 0,
-  })
-}
+  const [tasks, progressRows] = await Promise.all([
+    getAgentTasks(run.id),
+    getFullProgressLog(run.id),
+  ])
 
-export function updateWorkflowNodeStatus(
-  runKey: string | null,
-  update: NodeUpdate
-) {
-  if (!runKey) return
-  const existing = workflowStatusMap.get(runKey)
-  if (!existing) return
-
-  const now = Date.now()
-  const mergedProgressLog = [...existing.progressLog]
-  for (const item of update.progressLog) {
-    if (!item) continue
-    if (mergedProgressLog[mergedProgressLog.length - 1] !== item) {
-      mergedProgressLog.push(item)
-    }
-  }
-
-  workflowStatusMap.set(runKey, {
-    ...existing,
-    status: "running",
-    currentNode: update.nodeName,
-    currentTaskId: update.currentTaskId,
-    currentTaskDescription: update.currentTaskDescription,
-    tasks: update.tasks,
-    progressLog: mergedProgressLog,
-    updatedAt: now,
-    durationMs: now - existing.startedAt,
-  })
-}
-
-export function completeWorkflowStatus(args: {
-  runKey: string
-  summary: string
-  progressLog?: string[]
-}) {
-  const existing = workflowStatusMap.get(args.runKey)
-  if (!existing) return
-
-  const now = Date.now()
-  workflowStatusMap.set(args.runKey, {
-    ...existing,
-    status: "completed",
-    summary: args.summary,
-    progressLog: args.progressLog?.length
-      ? [...existing.progressLog, ...args.progressLog]
-      : existing.progressLog,
-    currentNode: null,
-    updatedAt: now,
-    durationMs: now - existing.startedAt,
-  })
-}
-
-export function failWorkflowStatus(args: { runKey: string; error: string }) {
-  const existing = workflowStatusMap.get(args.runKey)
-  if (!existing) return
-
-  const now = Date.now()
-  workflowStatusMap.set(args.runKey, {
-    ...existing,
-    status: "failed",
-    error: args.error,
-    currentNode: null,
-    progressLog: [...existing.progressLog, `Workflow failed: ${args.error}`],
-    updatedAt: now,
-    durationMs: now - existing.startedAt,
-  })
-}
-
-export function getWorkflowStatus(runKey: string): WorkflowLiveStatus | null {
-  const now = Date.now()
-  cleanupExpiredEntries(now)
-  return workflowStatusMap.get(runKey) || null
+  return toLiveStatus(run, tasks, progressRows)
 }

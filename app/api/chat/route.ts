@@ -114,6 +114,7 @@ export async function POST(req: Request) {
         runResult = await runAutonomousWorkflow({
           projectId,
           sessionId,
+          userId,
           userPrompt: workflowPrompt,
         })
       } catch (error) {

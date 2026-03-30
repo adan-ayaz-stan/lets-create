@@ -1,25 +1,25 @@
 import {
+  appendProgress,
+  createAgentRun,
+  createBuildResult,
   deleteProjectFile,
   getProjectFiles,
+  updateAgentRunStatus,
   upsertProjectFiles,
 } from "@/lib/db/queries"
 import { workflowGraph } from "./graph"
 import { withExponentialBackoff } from "./retry-utils"
 import { AgentState } from "./state"
-import {
-  beginWorkflowStatus,
-  buildWorkflowRunKey,
-  completeWorkflowStatus,
-  failWorkflowStatus,
-} from "./workflow-status"
 
 type WorkflowInput = {
   projectId: string
   sessionId: string
+  userId: string
   userPrompt: string
 }
 
 export type AutonomousWorkflowResult = {
+  runId: string
   success: boolean
   changedFiles: string[]
   deletedFiles: string[]
@@ -105,11 +105,26 @@ function buildSummary(args: {
 export async function runAutonomousWorkflow({
   projectId,
   sessionId,
+  userId,
   userPrompt,
 }: WorkflowInput): Promise<AutonomousWorkflowResult> {
   const startTime = Date.now()
-  const runKey = buildWorkflowRunKey(projectId, sessionId)
-  beginWorkflowStatus({ runKey, projectId, sessionId })
+
+  const agentRun = await createAgentRun({
+    projectId,
+    chatSessionId: sessionId,
+    userId,
+    userPrompt,
+  })
+
+  await updateAgentRunStatus(agentRun.id, "planning")
+  await appendProgress({
+    agentRunId: agentRun.id,
+    node: "workflow",
+    level: "info",
+    message: "Workflow started.",
+    metadata: { projectId, sessionId },
+  })
 
   const files = await getProjectFiles(projectId)
   const initialSnapshot = toSnapshot(files)
@@ -119,7 +134,9 @@ export async function runAutonomousWorkflow({
     vfsSnapshot: initialSnapshot,
     projectId,
     sessionId,
-    liveRunKey: runKey,
+    agentRunId: agentRun.id,
+    liveRunKey: null,
+    taskDbIds: {},
     tasks: [],
     completedTasks: {},
     currentTaskId: null,
@@ -152,9 +169,21 @@ export async function runAutonomousWorkflow({
       `Workflow failed after retries: ${message}`,
     ]
 
-    failWorkflowStatus({ runKey, error: message })
+    await updateAgentRunStatus(agentRun.id, "failed", {
+      errorSummary: message,
+      fixAttempts: 0,
+    })
+
+    await appendProgress({
+      agentRunId: agentRun.id,
+      node: "workflow",
+      level: "error",
+      message: `Workflow failed after retries: ${message}`,
+      metadata: { durationMs },
+    })
 
     return {
+      runId: agentRun.id,
       success: false,
       changedFiles: [],
       deletedFiles: [],
@@ -225,13 +254,36 @@ export async function runAutonomousWorkflow({
     buildResult,
   })
 
-  completeWorkflowStatus({
-    runKey,
-    summary,
-    progressLog: finalState.progressLog,
+  await createBuildResult({
+    agentRunId: agentRun.id,
+    attempt: buildResult?.attempt ?? finalState.fixAttempts + 1,
+    checkType: "build",
+    success,
+    rawOutput: summary,
+    errors: buildResult?.errors || [],
+  })
+
+  await updateAgentRunStatus(agentRun.id, success ? "completed" : "failed", {
+    errorSummary: success ? undefined : summary,
+    fixAttempts: finalState.fixAttempts,
+  })
+
+  await appendProgress({
+    agentRunId: agentRun.id,
+    node: "workflow",
+    level: success ? "success" : "warning",
+    message: success
+      ? "Workflow completed successfully."
+      : "Workflow completed with verification errors.",
+    metadata: {
+      durationMs,
+      changedFilesCount: changedFiles.length,
+      deletedFilesCount: deletedFiles.length,
+    },
   })
 
   return {
+    runId: agentRun.id,
     success,
     changedFiles,
     deletedFiles,

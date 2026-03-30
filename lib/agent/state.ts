@@ -42,9 +42,17 @@ export const AgentState = Annotation.Root({
   vfsSnapshot: Annotation<Record<string, string>>, // path -> content
   projectId: Annotation<string>,
   sessionId: Annotation<string>,
+  agentRunId: Annotation<string | null>({
+    reducer: (_, newState) => newState,
+    default: () => null,
+  }),
   liveRunKey: Annotation<string | null>({
     reducer: (_, newState) => newState,
     default: () => null,
+  }),
+  taskDbIds: Annotation<Record<string, string>>({
+    reducer: (currentState, newState) => ({ ...currentState, ...newState }),
+    default: () => ({}),
   }),
 
   // Orchestration

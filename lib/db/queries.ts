@@ -347,6 +347,24 @@ export async function getProjectAgentRuns(
   return unwrap(data, error) as AgentRun[]
 }
 
+export async function getLatestAgentRunForSession(
+  projectId: string,
+  sessionId: string
+): Promise<AgentRun | null> {
+  const db = await createClient()
+  const { data, error } = await db
+    .from("lc_agent_runs")
+    .select("*")
+    .eq("project_id", projectId)
+    .eq("chat_session_id", sessionId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .single()
+
+  if (error?.code === "PGRST116") return null
+  return unwrap(data, error) as AgentRun
+}
+
 export async function updateAgentRunStatus(
   runId: string,
   status: AgentRunStatus,
