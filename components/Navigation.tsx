@@ -1,5 +1,6 @@
 "use client"
 
+import { SHARED_NAV_ITEMS, isNavItemActive } from "@/components/nav-links"
 import {
   Sheet,
   SheetContent,
@@ -9,10 +10,12 @@ import {
 } from "@/components/ui/sheet"
 import appConfig from "@/config/app.config"
 import { createClient } from "@/lib/client"
-import { SourceCodeIcon } from "@hugeicons/core-free-icons"
+import {
+  ArrowRight01Icon,
+  SourceCodeIcon,
+  UnfoldMoreIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { LogOut, User } from "lucide-react"
-import { Menu } from "lucide-react"
 import { motion } from "motion/react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -43,26 +46,28 @@ function UserMenu() {
     <div className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white hover:bg-blue-500 transition-colors"
+        className="flex h-8 w-8 items-center justify-center border border-border bg-muted text-xs font-medium text-foreground transition-colors hover:border-primary"
         title={email ?? "User"}
       >
         {initial}
       </button>
       {open && (
         <div
-          className="absolute right-0 top-10 z-50 min-w-[180px] rounded-lg border border-white/10 bg-[#020c1e]/95 py-1 shadow-xl backdrop-blur-xl"
+          className="absolute top-10 right-0 z-50 min-w-[190px] border border-border bg-background py-1 shadow-lg"
           onBlur={() => setOpen(false)}
         >
           {email && (
-            <div className="px-3 py-2 text-[11px] text-slate-400 truncate border-b border-white/10">
+            <div
+              className="truncate border-b border-border px-3 py-2 text-[10px] text-muted-foreground uppercase"
+              style={{ fontFamily: "'DM Mono', monospace" }}
+            >
               {email}
             </div>
           )}
           <button
             onClick={handleSignOut}
-            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-300 hover:bg-white/5 hover:text-white transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            <LogOut size={14} />
             Sign out
           </button>
         </div>
@@ -70,35 +75,6 @@ function UserMenu() {
     </div>
   )
 }
-
-
-const navItems = [
-  {
-    name: "Home",
-    href: "/",
-    absolute: true,
-  },
-  {
-    name: "PRD Generator",
-    href: "/chatbot",
-    absolute: true,
-  },
-  {
-    name: "Website Builder",
-    href: "/",
-    external: false,
-  },
-  {
-    name: "Agent Builder",
-    href: "/agent-builder",
-    absolute: true,
-  },
-  {
-    name: "Pricing",
-    href: "/payment",
-    absolute: true,
-  },
-]
 
 export default function Header() {
   const pathname = usePathname()
@@ -109,68 +85,60 @@ export default function Header() {
       initial={{ opacity: 0, y: -16 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5 }}
-      className="relative z-10 flex items-center justify-between border-b px-6 py-4"
+      className="fixed top-0 right-0 left-0 z-40 border-b"
       style={{
-        background: "rgba(2, 12, 30, 0.7)",
-        borderColor: "rgba(59, 130, 246, 0.15)",
-        backdropFilter: "blur(12px)",
+        borderColor: "hsl(var(--border))",
+        backgroundColor:
+          "color-mix(in oklch, var(--background) 92%, transparent)",
+        backdropFilter: "blur(20px)",
       }}
     >
-      {/* Left: Logo Area */}
-      <div className="flex flex-1 items-center gap-3">
-        <motion.div
-          className="flex h-8 w-8 items-center justify-center rounded-lg"
-          style={{ background: "linear-gradient(135deg, #1d4ed8, #0ea5e9)" }}
-          whileHover={{ scale: 1.1, rotate: 5 }}
-          transition={{ type: "spring", stiffness: 400 }}
-        >
+      <div className="mx-auto flex h-14 w-full max-w-5xl items-center justify-between px-6 sm:px-10">
+        {/* Left: Logo Area */}
+        <Link href="/" className="group flex flex-1 items-center gap-3">
+          <motion.span
+            className="inline-block h-px bg-primary"
+            initial={{ width: 20 }}
+            whileHover={{ width: 36 }}
+            transition={{ duration: 0.25 }}
+          />
+          <span
+            className="text-[10px] text-primary uppercase"
+            style={{
+              fontFamily: "'DM Mono', monospace",
+              letterSpacing: "0.26em",
+            }}
+          >
+            {appConfig.app.name}
+          </span>
           <HugeiconsIcon
             icon={SourceCodeIcon}
-            size={16}
-            className="text-white"
+            size={14}
+            className="text-primary/70 transition-colors group-hover:text-primary"
           />
-        </motion.div>
-        <span
-          className="font-bold tracking-tight"
-          style={{
-            background: "linear-gradient(90deg, #e2e8f0, #93c5fd)",
-            WebkitBackgroundClip: "text",
-            WebkitTextFillColor: "transparent",
-          }}
-        >
-          {appConfig.app.name}
-        </span>
-      </div>
+        </Link>
 
-      {/* Center: Desktop Navigation */}
-      <nav className="hidden flex-1 items-center justify-center gap-2 md:flex">
-        {navItems.map((item) => {
-          const isRootAppLink = Boolean(item.absolute)
-          const isActive =
-            item.absolute && item.href === "/"
-              ? false
-              : item.href === "/chatbot"
-                ? pathname === "/chatbot" || pathname.startsWith("/chatbot/")
-                : pathname === item.href
+        {/* Center: Desktop Navigation */}
+        <nav className="hidden flex-1 items-center justify-center gap-8 md:flex">
+          {SHARED_NAV_ITEMS.map((item) => {
+            const isActive = isNavItemActive(pathname, item.href)
 
-          const isNewTab = item.href === "/agent-builder"
-
-          if (isRootAppLink) {
             return (
-              <a
+              <Link
                 key={item.name}
                 href={item.href}
-                {...(isNewTab || item.external
-                  ? { target: "_blank", rel: "noopener noreferrer" }
-                  : {})}
-                className="group relative px-4 py-2"
+                className="group relative py-2"
               >
                 <span
-                  className={`text-sm whitespace-nowrap transition-colors duration-200 ${
+                  className={`text-[11px] uppercase transition-colors duration-200 ${
                     isActive
-                      ? "text-blue-400"
-                      : "text-slate-400 hover:text-slate-200"
+                      ? "text-primary"
+                      : "text-muted-foreground hover:text-foreground"
                   }`}
+                  style={{
+                    fontFamily: "'DM Mono', monospace",
+                    letterSpacing: "0.2em",
+                  }}
                 >
                   {item.name}
                 </span>
@@ -178,131 +146,107 @@ export default function Header() {
                 {isActive && (
                   <motion.div
                     layoutId="nav-underline"
-                    className="absolute right-4 bottom-0 left-4 h-px bg-blue-500"
+                    className="absolute right-0 bottom-0 left-0 h-px bg-primary"
                     transition={{ type: "spring", stiffness: 400, damping: 30 }}
                   />
                 )}
 
                 {!isActive && (
-                  <div className="absolute right-4 bottom-0 left-4 h-px origin-left scale-x-0 bg-slate-500 transition-transform duration-200 group-hover:scale-x-100" />
+                  <div className="absolute right-0 bottom-0 left-0 h-px origin-left scale-x-0 bg-border transition-transform duration-200 group-hover:scale-x-100" />
                 )}
-              </a>
+              </Link>
             )
-          }
+          })}
+        </nav>
 
-          return (
-            <Link
-              key={item.name}
-              href={item.href}
-              {...(isNewTab || item.external
-                ? { target: "_blank", rel: "noopener noreferrer" }
-                : {})}
-              className="group relative px-4 py-2"
+        {/* Right: User Actions & Mobile Toggle */}
+        <div className="flex flex-1 items-center justify-end gap-4">
+          <div className="hidden items-center gap-2 sm:flex">
+            <motion.div
+              className="h-1.5 w-1.5 rounded-full bg-primary/70"
+              animate={{ opacity: [1, 0.35, 1] }}
+              transition={{ duration: 2, repeat: Infinity }}
+            />
+            <span
+              className="text-[10px] text-muted-foreground uppercase"
+              style={{
+                fontFamily: "'DM Mono', monospace",
+                letterSpacing: "0.2em",
+              }}
             >
-              <span
-                className={`text-sm whitespace-nowrap transition-colors duration-200 ${
-                  isActive
-                    ? "text-blue-400"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                {item.name}
-              </span>
+              Builder online
+            </span>
+          </div>
 
-              {isActive && (
-                <motion.div
-                  layoutId="nav-underline"
-                  className="absolute right-4 bottom-0 left-4 h-px bg-blue-500"
-                  transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                />
-              )}
+          <UserMenu />
 
-              {!isActive && (
-                <div className="absolute right-4 bottom-0 left-4 h-px origin-left scale-x-0 bg-slate-500 transition-transform duration-200 group-hover:scale-x-100" />
-              )}
-            </Link>
-          )
-        })}
-      </nav>
+          {/* Mobile Navigation Menu */}
+          <Sheet open={isOpen} onOpenChange={setIsOpen}>
+            <SheetTrigger asChild className="md:hidden">
+              <button className="p-1 text-muted-foreground transition-colors hover:text-foreground">
+                <HugeiconsIcon icon={UnfoldMoreIcon} size={20} />
+              </button>
+            </SheetTrigger>
+            <SheetContent
+              side="right"
+              className="border-l border-border bg-background/95 backdrop-blur-xl"
+            >
+              <SheetHeader>
+                <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
+              </SheetHeader>
+              <div className="mt-8 flex flex-col gap-1">
+                {SHARED_NAV_ITEMS.map((item, i) => {
+                  const isActive = isNavItemActive(pathname, item.href)
 
-      {/* Right: User Actions & Mobile Toggle */}
-      <div className="flex flex-1 items-center justify-end gap-4">
-        <div className="hidden items-center gap-2 sm:flex">
-          <motion.div
-            className="h-2 w-2 rounded-full bg-emerald-400"
-            animate={{ opacity: [1, 0.3, 1] }}
-            transition={{ duration: 2, repeat: Infinity }}
-          />
-          <span className="text-xs font-medium" style={{ color: "#94a3b8" }}>
-            Live
-          </span>
-        </div>
-        <span className="hidden text-sm sm:block" style={{ color: "#64748b" }}>
-          {/* {userEmail} */}
-        </span>
-
-        <UserMenu />
-
-        {/* Mobile Navigation Menu */}
-        <Sheet open={isOpen} onOpenChange={setIsOpen}>
-          <SheetTrigger asChild className="md:hidden">
-            <button className="text-slate-400 hover:text-slate-200">
-              <Menu size={24} />
-            </button>
-          </SheetTrigger>
-          <SheetContent
-            side="right"
-            className="border-l border-blue-900/30 bg-[#020c1e]/95 backdrop-blur-xl"
-          >
-            <SheetHeader>
-              <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
-            </SheetHeader>
-            <div className="mt-8 flex flex-col gap-6">
-              {navItems.map((item) => {
-                const isRootAppLink = Boolean(item.absolute)
-                const isActive =
-                  item.absolute && item.href === "/"
-                    ? false
-                    : item.href === "/chatbot"
-                      ? pathname === "/chatbot" ||
-                        pathname.startsWith("/chatbot/")
-                      : pathname === item.href
-
-                if (isRootAppLink) {
                   return (
-                    <a
+                    <Link
                       key={item.name}
                       href={item.href}
                       onClick={() => setIsOpen(false)}
-                      className={`text-lg font-medium transition-colors ${
-                        isActive
-                          ? "text-blue-400"
-                          : "text-slate-300 hover:text-white"
-                      }`}
+                      className="group flex items-center justify-between border-b border-border py-4"
                     >
-                      {item.name}
-                    </a>
+                      <span
+                        className={`text-lg transition-colors ${
+                          isActive
+                            ? "text-primary"
+                            : "text-foreground group-hover:text-primary"
+                        }`}
+                        style={{
+                          fontFamily: "'Instrument Serif', Georgia, serif",
+                          fontStyle: "italic",
+                        }}
+                      >
+                        {item.name}
+                      </span>
+                      <span
+                        className="text-[10px] text-muted-foreground/50 uppercase"
+                        style={{
+                          fontFamily: "'DM Mono', monospace",
+                          letterSpacing: "0.2em",
+                        }}
+                      >
+                        {String(i + 1).padStart(2, "0")}
+                      </span>
+                    </Link>
                   )
-                }
+                })}
+              </div>
 
-                return (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    onClick={() => setIsOpen(false)}
-                    className={`text-lg font-medium transition-colors ${
-                      isActive
-                        ? "text-blue-400"
-                        : "text-slate-300 hover:text-white"
-                    }`}
-                  >
-                    {item.name}
-                  </Link>
-                )
-              })}
-            </div>
-          </SheetContent>
-        </Sheet>
+              <Link
+                href="/generation"
+                onClick={() => setIsOpen(false)}
+                className="mt-10 flex items-center justify-center gap-2 border border-primary bg-primary/10 px-4 py-3 text-[10px] text-primary uppercase transition-colors hover:bg-primary/15"
+                style={{
+                  fontFamily: "'DM Mono', monospace",
+                  letterSpacing: "0.2em",
+                }}
+              >
+                New build
+                <HugeiconsIcon icon={ArrowRight01Icon} size={12} />
+              </Link>
+            </SheetContent>
+          </Sheet>
+        </div>
       </div>
     </motion.header>
   )

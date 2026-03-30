@@ -58,30 +58,30 @@ export default function HeroInput({
       <motion.div
         animate={{
           boxShadow: isFocused
-            ? "0 0 0 1px rgba(59, 130, 246, 0.5), 0 0 32px rgba(29, 78, 216, 0.25), 0 8px 32px rgba(0,0,0,0.4)"
-            : "0 0 0 1px rgba(59, 130, 246, 0.15), 0 8px 24px rgba(0,0,0,0.3)",
+            ? "0 0 0 1px color-mix(in oklch, var(--primary) 45%, transparent), 0 10px 30px color-mix(in oklch, var(--foreground) 6%, transparent)"
+            : "0 0 0 1px var(--border), 0 6px 20px color-mix(in oklch, var(--foreground) 4%, transparent)",
         }}
         transition={{ duration: 0.2 }}
-        className="relative max-h-60 overflow-y-auto rounded-2xl"
+        className="relative max-h-60 overflow-y-auto border bg-card"
         style={{
-          background: "rgba(4, 18, 44, 0.8)",
+          borderColor: "var(--border)",
           backdropFilter: "blur(12px)",
-          border: "1px solid rgba(59, 130, 246, 0.2)",
+          backgroundColor: "color-mix(in oklch, var(--card) 95%, transparent)",
         }}
       >
-        {/* Subtle inner glow at top */}
+        {/* Subtle top accent */}
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-px"
           style={{
             background:
-              "linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.4), transparent)",
+              "linear-gradient(90deg, transparent, color-mix(in oklch, var(--primary) 45%, transparent), transparent)",
           }}
         />
 
         {/* Textarea row */}
         <label
           className="flex items-start gap-3 p-4"
-          style={{ borderBottom: "1px solid rgba(59, 130, 246, 0.1)" }}
+          style={{ borderBottom: "1px solid var(--border)" }}
         >
           <motion.div
             animate={{ opacity: isFocused ? 0.9 : 0.35 }}
@@ -90,16 +90,16 @@ export default function HeroInput({
             <HugeiconsIcon
               icon={MagicWand01Icon}
               size={20}
-              className="mt-0.5 shrink-0 text-blue-400"
+              className="mt-0.5 shrink-0 text-primary"
             />
           </motion.div>
           <textarea
             ref={textareaRef}
-            className="min-h-6 w-full resize-none bg-transparent text-sm leading-6 outline-none"
+            className="min-h-6 w-full resize-none bg-transparent text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground/70"
             style={{
-              color: "#e2e8f0",
               height: "auto",
               overflow: "hidden",
+              fontFamily: "'DM Mono', monospace",
             }}
             placeholder={placeholder}
             value={value}
@@ -122,8 +122,11 @@ export default function HeroInput({
           {/* Model selector */}
           <div className="flex items-center gap-2 px-1">
             <span
-              className="hidden text-xs sm:inline"
-              style={{ color: "#475569" }}
+              className="hidden text-[10px] text-muted-foreground uppercase sm:inline"
+              style={{
+                fontFamily: "'DM Mono', monospace",
+                letterSpacing: "0.18em",
+              }}
             >
               Model
             </span>
@@ -133,19 +136,20 @@ export default function HeroInput({
               disabled={disabled}
             >
               <SelectTrigger
-                className="h-8 w-36 border-transparent text-xs focus:ring-0 focus:ring-offset-0"
+                className="h-8 w-36 border text-xs focus:ring-0 focus:ring-offset-0"
                 style={{
-                  background: "rgba(29, 78, 216, 0.1)",
-                  border: "1px solid rgba(59, 130, 246, 0.18)",
-                  color: "#7dd3fc",
+                  background: "var(--muted)",
+                  borderColor: "var(--border)",
+                  color: "var(--foreground)",
+                  fontFamily: "'DM Mono', monospace",
                 }}
               >
                 <SelectValue placeholder="Select a model" />
               </SelectTrigger>
               <SelectContent
                 style={{
-                  background: "#040d24",
-                  border: "1px solid rgba(59, 130, 246, 0.2)",
+                  background: "var(--background)",
+                  border: "1px solid var(--border)",
                 }}
               >
                 {appConfig.ai.availableModels.map((m) => (
@@ -153,7 +157,10 @@ export default function HeroInput({
                     key={m}
                     value={m}
                     className="text-xs"
-                    style={{ color: "#93c5fd" }}
+                    style={{
+                      color: "var(--foreground)",
+                      fontFamily: "'DM Mono', monospace",
+                    }}
                   >
                     {appConfig.ai.modelDisplayNames?.[m] || m}
                   </SelectItem>
@@ -168,18 +175,24 @@ export default function HeroInput({
               onClick={() => onSubmit(selectedModel)}
               disabled={!value.trim() || disabled}
               size="sm"
-              className="gap-2 text-xs font-semibold"
+              className="gap-2 border text-xs font-semibold"
               style={{
                 background:
+                  value.trim() && !disabled ? "var(--primary)" : "var(--muted)",
+                borderColor:
                   value.trim() && !disabled
-                    ? "linear-gradient(135deg, #1d4ed8, #0ea5e9)"
-                    : "rgba(29, 78, 216, 0.2)",
-                border: "1px solid rgba(59, 130, 246, 0.3)",
-                color: value.trim() && !disabled ? "#ffffff" : "#475569",
+                    ? "var(--primary)"
+                    : "var(--border)",
+                color:
+                  value.trim() && !disabled
+                    ? "var(--primary-foreground)"
+                    : "var(--muted-foreground)",
                 boxShadow:
                   value.trim() && !disabled
-                    ? "0 0 16px rgba(59, 130, 246, 0.3)"
+                    ? "0 8px 20px color-mix(in oklch, var(--primary) 22%, transparent)"
                     : "none",
+                fontFamily: "'DM Mono', monospace",
+                letterSpacing: "0.08em",
               }}
             >
               {disabled ? (
@@ -203,25 +216,26 @@ export default function HeroInput({
       </motion.div>
 
       {/* Hint text */}
-      <p className="mt-2 text-center text-xs" style={{ color: "#334155" }}>
+      <p
+        className="mt-2 text-center text-[10px] text-muted-foreground uppercase"
+        style={{ fontFamily: "'DM Mono', monospace", letterSpacing: "0.2em" }}
+      >
         Press{" "}
         <kbd
-          className="rounded px-1 py-0.5 text-[10px]"
+          className="border border-border bg-muted px-1 py-0.5 text-[10px] text-foreground"
           style={{
-            background: "rgba(29, 78, 216, 0.12)",
-            border: "1px solid rgba(59, 130, 246, 0.2)",
-            color: "#64748b",
+            fontFamily: "'DM Mono', monospace",
+            letterSpacing: "0.08em",
           }}
         >
           Enter
         </kbd>{" "}
         to generate ·{" "}
         <kbd
-          className="rounded px-1 py-0.5 text-[10px]"
+          className="border border-border bg-muted px-1 py-0.5 text-[10px] text-foreground"
           style={{
-            background: "rgba(29, 78, 216, 0.12)",
-            border: "1px solid rgba(59, 130, 246, 0.2)",
-            color: "#64748b",
+            fontFamily: "'DM Mono', monospace",
+            letterSpacing: "0.08em",
           }}
         >
           Shift+Enter

@@ -24,9 +24,9 @@ export default function TerminalPanel() {
 
     const term = new Terminal({
       theme: {
-        background: "#181818",
-        foreground: "#d1d5db",
-        cursor: "#d1d5db",
+        background: "#151515",
+        foreground: "#d4d4d4",
+        cursor: "#d4d4d4",
       },
       fontFamily: "monospace",
       fontSize: 12,
@@ -70,10 +70,28 @@ export default function TerminalPanel() {
   }, [terminalOutput])
 
   return (
-    <div className="flex h-full flex-col bg-[#181818] text-xs text-gray-300">
-      <div className="flex items-center gap-2 border-b border-[#333] bg-[#222] px-3 py-1">
+    <div
+      className="flex h-full flex-col text-xs text-foreground"
+      style={{ background: "hsl(var(--background))" }}
+    >
+      <div
+        className="flex items-center gap-2 border-b px-3 py-1"
+        style={{
+          borderColor: "hsl(var(--border))",
+          background: "hsl(var(--muted) / 0.55)",
+        }}
+      >
         <HugeiconsIcon icon={Square} size={12} className="shrink-0" />
-        <span>Terminal</span>
+        <span
+          className="text-[10px] uppercase"
+          style={{
+            color: "hsl(var(--muted-foreground))",
+            fontFamily: "'DM Mono', monospace",
+            letterSpacing: "0.18em",
+          }}
+        >
+          Terminal
+        </span>
       </div>
 
       <div className="relative flex-1 overflow-hidden p-2">

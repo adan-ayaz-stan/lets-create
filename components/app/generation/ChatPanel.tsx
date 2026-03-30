@@ -9,6 +9,7 @@ import {
 } from "@assistant-ui/react"
 import { useAISDKRuntime } from "@assistant-ui/react-ai-sdk"
 import {
+  Loading03Icon,
   MagicWand01Icon,
   SentIcon,
   SourceCodeIcon,
@@ -93,7 +94,7 @@ export default function ChatPanel({
     id: sessionId,
     messages: initialMessages,
     transport: new DefaultChatTransport({
-      api: "/website-builder/api/chat",
+      api: "/api/chat",
       body: { projectId, sessionId, model, executionMode: "autonomous" },
     }),
     sendAutomaticallyWhen: ({ messages }) => {
@@ -361,7 +362,7 @@ export default function ChatPanel({
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root
         className="flex h-full flex-col"
-        style={{ background: "#020c1e" }}
+        style={{ background: "var(--background)" }}
       >
         {/* Messages viewport */}
         <ThreadPrimitive.Viewport className="flex-1 overflow-y-auto scroll-smooth px-3 py-4">
@@ -375,21 +376,27 @@ export default function ChatPanel({
               <div
                 className="flex h-12 w-12 items-center justify-center rounded-2xl"
                 style={{
-                  background: "rgba(29, 78, 216, 0.12)",
-                  border: "1px solid rgba(59, 130, 246, 0.2)",
+                  background: "var(--muted)",
+                  border: "1px solid var(--border)",
                 }}
               >
                 <HugeiconsIcon
                   icon={SourceCodeIcon}
                   size={22}
-                  className="text-blue-400/60"
+                  className="text-primary/70"
                 />
               </div>
               <div>
-                <p className="text-sm font-medium" style={{ color: "#94a3b8" }}>
+                <p
+                  className="text-sm font-medium"
+                  style={{ color: "var(--foreground)" }}
+                >
                   AI Chat ready
                 </p>
-                <p className="mt-0.5 text-xs" style={{ color: "#334155" }}>
+                <p
+                  className="mt-0.5 text-xs"
+                  style={{ color: "var(--muted-foreground)" }}
+                >
                   Describe a feature or ask me to modify a file.
                 </p>
               </div>
@@ -408,8 +415,8 @@ export default function ChatPanel({
         <div
           className="flex flex-col gap-2 p-3"
           style={{
-            borderTop: "1px solid rgba(59, 130, 246, 0.1)",
-            background: "rgba(4, 18, 44, 0.6)",
+            borderTop: "1px solid var(--border)",
+            background: "color-mix(in oklch, var(--muted) 50%, transparent)",
             backdropFilter: "blur(8px)",
           }}
         >
@@ -420,7 +427,7 @@ export default function ChatPanel({
               defaultValue={selectedModel}
               size="sm"
               variant="ghost"
-              contentClassName="bg-[#040d24] border-blue-900/50 text-slate-200"
+              contentClassName="border-border bg-background text-foreground"
             />
 
             {/* New Chat */}
@@ -428,18 +435,18 @@ export default function ChatPanel({
               onClick={() => setMessages([])}
               className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-all"
               style={{
-                color: "#475569",
+                color: "var(--muted-foreground)",
                 border: "1px solid transparent",
               }}
               onMouseEnter={(e) => {
                 const el = e.currentTarget
-                el.style.color = "#93c5fd"
-                el.style.background = "rgba(29, 78, 216, 0.1)"
-                el.style.borderColor = "rgba(59, 130, 246, 0.2)"
+                el.style.color = "var(--foreground)"
+                el.style.background = "var(--muted)"
+                el.style.borderColor = "var(--border)"
               }}
               onMouseLeave={(e) => {
                 const el = e.currentTarget
-                el.style.color = "#475569"
+                el.style.color = "var(--muted-foreground)"
                 el.style.background = "transparent"
                 el.style.borderColor = "transparent"
               }}
@@ -463,7 +470,11 @@ export default function ChatPanel({
             {/* Auto-fix toggle */}
             <label
               className="flex cursor-pointer items-center gap-2 text-xs transition-colors"
-              style={{ color: autoFixEnabled ? "#93c5fd" : "#475569" }}
+              style={{
+                color: autoFixEnabled
+                  ? "var(--foreground)"
+                  : "var(--muted-foreground)",
+              }}
             >
               <input
                 type="checkbox"
@@ -475,16 +486,20 @@ export default function ChatPanel({
                 className="flex h-4 w-8 items-center rounded-full p-0.5 transition-all duration-200"
                 style={{
                   background: autoFixEnabled
-                    ? "linear-gradient(90deg, #1d4ed8, #0ea5e9)"
-                    : "rgba(59, 130, 246, 0.12)",
-                  border: `1px solid ${autoFixEnabled ? "rgba(59, 130, 246, 0.5)" : "rgba(59, 130, 246, 0.15)"}`,
+                    ? "var(--primary)"
+                    : "var(--muted)",
+                  border: `1px solid ${
+                    autoFixEnabled
+                      ? "color-mix(in oklch, var(--primary) 55%, transparent)"
+                      : "var(--border)"
+                  }`,
                   boxShadow: autoFixEnabled
-                    ? "0 0 8px rgba(59, 130, 246, 0.3)"
+                    ? "0 0 8px color-mix(in oklch, var(--primary) 20%, transparent)"
                     : "none",
                 }}
               >
                 <div
-                  className="h-3 w-3 rounded-full bg-white transition-transform duration-200"
+                  className="h-3 w-3 rounded-full bg-background transition-transform duration-200"
                   style={{
                     transform: autoFixEnabled
                       ? "translateX(16px)"
@@ -501,26 +516,35 @@ export default function ChatPanel({
           <ComposerPrimitive.Root
             className="flex w-full items-end gap-2 rounded-xl p-1 transition-all duration-200"
             style={{
-              background: "rgba(4, 18, 44, 0.8)",
-              border: "1px solid rgba(59, 130, 246, 0.18)",
+              background: "var(--background)",
+              border: "1px solid var(--border)",
             }}
           >
             <ComposerPrimitive.Input
               placeholder="Ask the AI to build something..."
               className="max-h-32 min-h-9 w-full resize-none bg-transparent px-3 py-2 text-sm outline-none"
               style={{
-                color: "#e2e8f0",
+                color: "var(--foreground)",
               }}
               rows={1}
             />
             <ComposerPrimitive.Send
               className="mr-0.5 mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white transition-all disabled:opacity-40"
               style={{
-                background: "linear-gradient(135deg, #1d4ed8, #0ea5e9)",
-                boxShadow: "0 0 12px rgba(59, 130, 246, 0.35)",
+                background: "var(--primary)",
+                boxShadow:
+                  "0 8px 16px color-mix(in oklch, var(--primary) 22%, transparent)",
               }}
             >
-              <HugeiconsIcon icon={SentIcon} size={15} />
+              {status === "submitted" || status === "streaming" ? (
+                <HugeiconsIcon
+                  icon={Loading03Icon}
+                  size={15}
+                  className="animate-spin"
+                />
+              ) : (
+                <HugeiconsIcon icon={SentIcon} size={15} />
+              )}
             </ComposerPrimitive.Send>
           </ComposerPrimitive.Root>
         </div>

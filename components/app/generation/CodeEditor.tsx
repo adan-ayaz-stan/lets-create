@@ -79,18 +79,18 @@ function getFileAccentColor(filename: string): string {
   switch (ext) {
     case "ts":
     case "tsx":
-      return "#3b82f6"
+      return "hsl(var(--primary))"
     case "js":
     case "jsx":
-      return "#eab308"
+      return "hsl(var(--chart-2))"
     case "css":
-      return "#a78bfa"
+      return "hsl(var(--chart-4))"
     case "html":
-      return "#f97316"
+      return "hsl(var(--chart-3))"
     case "json":
-      return "#94a3b8"
+      return "hsl(var(--muted-foreground))"
     default:
-      return "#60a5fa"
+      return "hsl(var(--primary) / 0.75)"
   }
 }
 
@@ -168,22 +168,28 @@ export default function CodeEditor() {
     return (
       <div
         className="flex h-full w-full flex-col items-center justify-center gap-3"
-        style={{ background: "#020c1e" }}
+        style={{ background: "hsl(var(--background))" }}
       >
         <div
           className="flex h-12 w-12 items-center justify-center rounded-2xl"
           style={{
-            background: "rgba(29, 78, 216, 0.1)",
-            border: "1px solid rgba(59, 130, 246, 0.15)",
+            background: "hsl(var(--muted))",
+            border: "1px solid hsl(var(--border))",
           }}
         >
           <HugeiconsIcon
             icon={SourceCodeIcon}
             size={22}
-            className="text-blue-400/40"
+            className="text-primary/65"
           />
         </div>
-        <p className="text-xs" style={{ color: "#334155" }}>
+        <p
+          className="text-xs"
+          style={{
+            color: "hsl(var(--muted-foreground))",
+            fontFamily: "'DM Mono', monospace",
+          }}
+        >
           Select a file from the explorer to start coding.
         </p>
       </div>
@@ -196,23 +202,23 @@ export default function CodeEditor() {
   return (
     <div
       className="flex h-full w-full flex-col"
-      style={{ background: "#020c1e" }}
+      style={{ background: "hsl(var(--background))" }}
     >
       {/* Tab bar */}
       <div
         className="flex h-9 items-center overflow-x-auto"
         style={{
-          background: "rgba(4, 18, 44, 0.8)",
-          borderBottom: "1px solid rgba(59, 130, 246, 0.1)",
+          background: "hsl(var(--muted) / 0.5)",
+          borderBottom: "1px solid hsl(var(--border))",
         }}
       >
         {/* Active file tab */}
         <div
           className="relative flex h-full items-center gap-2 px-4 text-sm"
           style={{
-            background: "rgba(29, 78, 216, 0.08)",
-            borderRight: "1px solid rgba(59, 130, 246, 0.1)",
-            color: "#e2e8f0",
+            background: "hsl(var(--background))",
+            borderRight: "1px solid hsl(var(--border))",
+            color: "hsl(var(--foreground))",
           }}
         >
           {/* Accent indicator at top */}
@@ -234,7 +240,10 @@ export default function CodeEditor() {
         {/* Breadcrumb path hint */}
         <span
           className="ml-3 hidden text-[10px] sm:block"
-          style={{ color: "#1e3a5f", fontFamily: "monospace" }}
+          style={{
+            color: "hsl(var(--muted-foreground))",
+            fontFamily: "'DM Mono', monospace",
+          }}
         >
           {activeFile.path}
         </span>

@@ -63,18 +63,18 @@ function getFileIconColor(filename: string): string {
   switch (ext) {
     case "ts":
     case "tsx":
-      return "#3b82f6"
+      return "hsl(var(--primary))"
     case "js":
     case "jsx":
-      return "#eab308"
+      return "hsl(var(--chart-2))"
     case "css":
-      return "#a78bfa"
+      return "hsl(var(--chart-4))"
     case "html":
-      return "#f97316"
+      return "hsl(var(--chart-3))"
     case "json":
-      return "#94a3b8"
+      return "hsl(var(--muted-foreground))"
     default:
-      return "#60a5fa"
+      return "hsl(var(--primary) / 0.75)"
   }
 }
 
@@ -166,7 +166,7 @@ export default function FileExplorer() {
                   }}
                   onMouseEnter={(e) => {
                     ;(e.currentTarget as HTMLDivElement).style.background =
-                      "rgba(29, 78, 216, 0.06)"
+                      "hsl(var(--muted))"
                   }}
                   onMouseLeave={(e) => {
                     ;(e.currentTarget as HTMLDivElement).style.background =
@@ -179,17 +179,21 @@ export default function FileExplorer() {
                       icon={isExpanded ? ArrowDown01Icon : ArrowRight01Icon}
                       size={12}
                       className="shrink-0"
-                      style={{ color: "#334155" }}
+                      style={{ color: "hsl(var(--muted-foreground) / 0.7)" }}
                     />
                     <HugeiconsIcon
                       icon={isExpanded ? FolderOpenIcon : Folder01Icon}
                       size={14}
                       className="shrink-0"
-                      style={{ color: isExpanded ? "#60a5fa" : "#3b82f6" }}
+                      style={{
+                        color: isExpanded
+                          ? "hsl(var(--primary))"
+                          : "hsl(var(--foreground))",
+                      }}
                     />
                     <span
                       className="truncate text-xs font-medium"
-                      style={{ color: "#94a3b8" }}
+                      style={{ color: "hsl(var(--foreground))" }}
                     >
                       {node.name}
                     </span>
@@ -199,12 +203,13 @@ export default function FileExplorer() {
                   <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                     <button
                       className="rounded p-0.5 transition-colors"
-                      style={{ color: "#334155" }}
+                      style={{ color: "hsl(var(--muted-foreground))" }}
                       onMouseEnter={(e) =>
-                        (e.currentTarget.style.color = "#60a5fa")
+                        (e.currentTarget.style.color = "hsl(var(--primary))")
                       }
                       onMouseLeave={(e) =>
-                        (e.currentTarget.style.color = "#334155")
+                        (e.currentTarget.style.color =
+                          "hsl(var(--muted-foreground))")
                       }
                       onClick={(e) => {
                         e.stopPropagation()
@@ -218,12 +223,13 @@ export default function FileExplorer() {
                     </button>
                     <button
                       className="rounded p-0.5 transition-colors"
-                      style={{ color: "#334155" }}
+                      style={{ color: "hsl(var(--muted-foreground))" }}
                       onMouseEnter={(e) =>
-                        (e.currentTarget.style.color = "#60a5fa")
+                        (e.currentTarget.style.color = "hsl(var(--primary))")
                       }
                       onMouseLeave={(e) =>
-                        (e.currentTarget.style.color = "#334155")
+                        (e.currentTarget.style.color =
+                          "hsl(var(--muted-foreground))")
                       }
                       onClick={(e) => {
                         e.stopPropagation()
@@ -240,12 +246,14 @@ export default function FileExplorer() {
                     </button>
                     <button
                       className="rounded p-0.5 transition-colors"
-                      style={{ color: "#334155" }}
+                      style={{ color: "hsl(var(--muted-foreground))" }}
                       onMouseEnter={(e) =>
-                        (e.currentTarget.style.color = "#f87171")
+                        (e.currentTarget.style.color =
+                          "hsl(var(--destructive))")
                       }
                       onMouseLeave={(e) =>
-                        (e.currentTarget.style.color = "#334155")
+                        (e.currentTarget.style.color =
+                          "hsl(var(--muted-foreground))")
                       }
                       onClick={(e) => {
                         e.stopPropagation()
@@ -267,17 +275,15 @@ export default function FileExplorer() {
               className="group flex cursor-pointer items-center justify-between py-1 pr-2 transition-colors"
               style={{
                 paddingLeft: `${depth * 12 + 24}px`,
-                background: isActive
-                  ? "rgba(29, 78, 216, 0.12)"
-                  : "transparent",
+                background: isActive ? "hsl(var(--muted))" : "transparent",
                 borderLeft: isActive
-                  ? "2px solid rgba(59, 130, 246, 0.6)"
+                  ? "2px solid hsl(var(--primary) / 0.55)"
                   : "2px solid transparent",
               }}
               onMouseEnter={(e) => {
                 if (!isActive)
                   (e.currentTarget as HTMLDivElement).style.background =
-                    "rgba(29, 78, 216, 0.06)"
+                    "hsl(var(--muted))"
               }}
               onMouseLeave={(e) => {
                 if (!isActive)
@@ -292,21 +298,31 @@ export default function FileExplorer() {
                   size={13}
                   className="shrink-0"
                   style={{
-                    color: isActive ? getFileIconColor(node.name) : "#334155",
+                    color: isActive
+                      ? getFileIconColor(node.name)
+                      : "hsl(var(--muted-foreground))",
                   }}
                 />
                 <span
                   className="truncate text-xs"
-                  style={{ color: isActive ? "#93c5fd" : "#64748b" }}
+                  style={{
+                    color: isActive
+                      ? "hsl(var(--foreground))"
+                      : "hsl(var(--muted-foreground))",
+                  }}
                 >
                   {node.name}
                 </span>
               </div>
               <button
                 className="shrink-0 rounded p-0.5 opacity-0 transition-all group-hover:opacity-100"
-                style={{ color: "#334155" }}
-                onMouseEnter={(e) => (e.currentTarget.style.color = "#f87171")}
-                onMouseLeave={(e) => (e.currentTarget.style.color = "#334155")}
+                style={{ color: "hsl(var(--muted-foreground))" }}
+                onMouseEnter={(e) =>
+                  (e.currentTarget.style.color = "hsl(var(--destructive))")
+                }
+                onMouseLeave={(e) =>
+                  (e.currentTarget.style.color = "hsl(var(--muted-foreground))")
+                }
                 onClick={(e) => {
                   e.stopPropagation()
                   deleteNode(node.path)
@@ -334,17 +350,18 @@ export default function FileExplorer() {
               className="shrink-0"
               style={{
                 color:
-                  creatingItem.type === "directory" ? "#3b82f6" : "#475569",
+                  creatingItem.type === "directory"
+                    ? "hsl(var(--primary))"
+                    : "hsl(var(--muted-foreground))",
               }}
             />
             <input
               autoFocus
-              className="h-5 w-full rounded px-1.5 text-xs outline-none"
+              className="h-5 w-full rounded border px-1.5 text-xs text-foreground outline-none"
               style={{
-                background: "rgba(4, 18, 44, 0.8)",
-                border: "1px solid rgba(59, 130, 246, 0.4)",
-                color: "#e2e8f0",
-                boxShadow: "0 0 8px rgba(59, 130, 246, 0.15)",
+                background: "hsl(var(--background))",
+                borderColor: "hsl(var(--primary) / 0.35)",
+                boxShadow: "0 0 8px hsl(var(--primary) / 0.15)",
               }}
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
@@ -361,25 +378,31 @@ export default function FileExplorer() {
   }
 
   return (
-    <div className="flex h-full flex-col" style={{ background: "#020c1e" }}>
+    <div
+      className="flex h-full flex-col"
+      style={{ background: "hsl(var(--background))" }}
+    >
       {/* Header */}
       <div
         className="flex items-center justify-between p-2 px-3"
         style={{
-          background: "rgba(4, 18, 44, 0.7)",
-          borderBottom: "1px solid rgba(59, 130, 246, 0.1)",
+          background: "hsl(var(--muted) / 0.5)",
+          borderBottom: "1px solid hsl(var(--border))",
         }}
       >
         <div className="flex items-center gap-2">
           <div
             className="h-3.5 w-0.5 rounded-full"
             style={{
-              background: "linear-gradient(to bottom, #3b82f6, #0ea5e9)",
+              background: "hsl(var(--primary))",
             }}
           />
           <span
             className="text-[10px] font-semibold tracking-widest uppercase"
-            style={{ color: "#334155" }}
+            style={{
+              color: "hsl(var(--muted-foreground))",
+              fontFamily: "'DM Mono', monospace",
+            }}
           >
             Workspace
           </span>
@@ -388,20 +411,28 @@ export default function FileExplorer() {
         <div className="flex gap-1">
           <button
             className="rounded p-1 transition-colors"
-            style={{ color: "#334155" }}
+            style={{ color: "hsl(var(--muted-foreground))" }}
             title="New File at Root"
-            onMouseEnter={(e) => (e.currentTarget.style.color = "#60a5fa")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "#334155")}
+            onMouseEnter={(e) =>
+              (e.currentTarget.style.color = "hsl(var(--primary))")
+            }
+            onMouseLeave={(e) =>
+              (e.currentTarget.style.color = "hsl(var(--muted-foreground))")
+            }
             onClick={() => setCreatingItem({ parentPath: "", type: "file" })}
           >
             <HugeiconsIcon icon={FileAddIcon} size={14} />
           </button>
           <button
             className="rounded p-1 transition-colors"
-            style={{ color: "#334155" }}
+            style={{ color: "hsl(var(--muted-foreground))" }}
             title="New Folder at Root"
-            onMouseEnter={(e) => (e.currentTarget.style.color = "#60a5fa")}
-            onMouseLeave={(e) => (e.currentTarget.style.color = "#334155")}
+            onMouseEnter={(e) =>
+              (e.currentTarget.style.color = "hsl(var(--primary))")
+            }
+            onMouseLeave={(e) =>
+              (e.currentTarget.style.color = "hsl(var(--muted-foreground))")
+            }
             onClick={() =>
               setCreatingItem({ parentPath: "", type: "directory" })
             }
@@ -425,17 +456,18 @@ export default function FileExplorer() {
               size={13}
               style={{
                 color:
-                  creatingItem.type === "directory" ? "#3b82f6" : "#475569",
+                  creatingItem.type === "directory"
+                    ? "hsl(var(--primary))"
+                    : "hsl(var(--muted-foreground))",
               }}
             />
             <input
               autoFocus
-              className="h-5 w-full rounded px-1.5 text-xs outline-none"
+              className="h-5 w-full rounded border px-1.5 text-xs text-foreground outline-none"
               style={{
-                background: "rgba(4, 18, 44, 0.8)",
-                border: "1px solid rgba(59, 130, 246, 0.4)",
-                color: "#e2e8f0",
-                boxShadow: "0 0 8px rgba(59, 130, 246, 0.15)",
+                background: "hsl(var(--background))",
+                borderColor: "hsl(var(--primary) / 0.35)",
+                boxShadow: "0 0 8px hsl(var(--primary) / 0.15)",
               }}
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
@@ -449,10 +481,16 @@ export default function FileExplorer() {
         )}
         {Object.keys(vfs).length === 0 && !creatingItem && (
           <div className="px-4 py-8 text-center">
-            <p className="text-xs" style={{ color: "#1e3a5f" }}>
+            <p
+              className="text-xs"
+              style={{ color: "hsl(var(--muted-foreground))" }}
+            >
               No files in workspace.
             </p>
-            <p className="mt-0.5 text-xs" style={{ color: "#1e3a5f" }}>
+            <p
+              className="mt-0.5 text-xs"
+              style={{ color: "hsl(var(--muted-foreground))" }}
+            >
               Create one or ask the AI to scaffold a project.
             </p>
           </div>

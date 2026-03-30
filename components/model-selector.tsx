@@ -1,64 +1,65 @@
-"use client";
+"use client"
 
 import {
-  memo,
-  useState,
-  useEffect,
-  createContext,
-  useContext,
-  type ComponentPropsWithoutRef,
-  type ReactNode,
-} from "react";
-import { Select as SelectPrimitive } from "radix-ui";
-import { type VariantProps } from "class-variance-authority";
-import { CheckIcon } from "lucide-react";
-import { useAssistantApi } from "@assistant-ui/react";
-import { cn } from "@/lib/utils";
-import {
-  SelectRoot,
-  SelectTrigger,
   SelectContent,
   SelectItem,
+  SelectRoot,
+  SelectTrigger,
   selectTriggerVariants,
-} from "@/components/select";
+} from "@/components/select"
+import { cn } from "@/lib/utils"
+import { useAssistantApi } from "@assistant-ui/react"
+import { Tick02Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { type VariantProps } from "class-variance-authority"
+import { Select as SelectPrimitive } from "radix-ui"
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useState,
+  type ComponentPropsWithoutRef,
+  type ReactNode,
+} from "react"
 
 export type ModelOption = {
-  id: string;
-  name: string;
-  description?: string;
-  icon?: ReactNode;
-  disabled?: boolean;
-};
+  id: string
+  name: string
+  description?: string
+  icon?: ReactNode
+  disabled?: boolean
+}
 
 type ModelSelectorContextValue = {
-  models: ModelOption[];
-  value: string | undefined;
-};
+  models: ModelOption[]
+  value: string | undefined
+}
 
 const ModelSelectorContext = createContext<ModelSelectorContextValue | null>(
-  null,
-);
+  null
+)
 
 function useModelSelectorContext() {
-  const ctx = useContext(ModelSelectorContext);
+  const ctx = useContext(ModelSelectorContext)
   if (!ctx) {
     throw new Error(
-      "ModelSelector sub-components must be used within ModelSelector.Root",
-    );
+      "ModelSelector sub-components must be used within ModelSelector.Root"
+    )
   }
-  return ctx;
+  return ctx
 }
 
 export type ModelSelectorRootProps = {
-  models: ModelOption[];
-  value?: string;
-  onValueChange?: (value: string) => void;
-  defaultValue?: string;
-  open?: boolean;
-  onOpenChange?: (open: boolean) => void;
-  defaultOpen?: boolean;
-  children: ReactNode;
-};
+  models: ModelOption[]
+  value?: string
+  onValueChange?: (value: string) => void
+  defaultValue?: string
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  defaultOpen?: boolean
+  children: ReactNode
+}
 
 function ModelSelectorRoot({
   models,
@@ -67,7 +68,7 @@ function ModelSelectorRoot({
   value,
   ...selectProps
 }: ModelSelectorRootProps) {
-  const defaultValue = defaultValueProp ?? models[0]?.id;
+  const defaultValue = defaultValueProp ?? models[0]?.id
   return (
     <ModelSelectorContext.Provider value={{ models, value }}>
       <SelectRoot
@@ -78,12 +79,12 @@ function ModelSelectorRoot({
         {children}
       </SelectRoot>
     </ModelSelectorContext.Provider>
-  );
+  )
 }
 
 export type ModelSelectorTriggerProps = ComponentPropsWithoutRef<
   typeof SelectTrigger
->;
+>
 
 function ModelSelectorTrigger({
   className,
@@ -102,7 +103,7 @@ function ModelSelectorTrigger({
     >
       {children ?? <ModelSelectorValue />}
     </SelectTrigger>
-  );
+  )
 }
 
 /**
@@ -113,12 +114,12 @@ function ModelSelectorTrigger({
  * Falls back to Select.Value for uncontrolled (defaultValue-only) usage.
  */
 function ModelSelectorValue() {
-  const { models, value } = useModelSelectorContext();
+  const { models, value } = useModelSelectorContext()
   const selectedModel =
-    value != null ? models.find((m) => m.id === value) : undefined;
+    value != null ? models.find((m) => m.id === value) : undefined
 
   if (!selectedModel) {
-    return <SelectPrimitive.Value />;
+    return <SelectPrimitive.Value />
   }
 
   return (
@@ -132,24 +133,24 @@ function ModelSelectorValue() {
         <span className="truncate font-medium">{selectedModel.name}</span>
       </span>
     </span>
-  );
+  )
 }
 
 export type ModelSelectorContentProps = ComponentPropsWithoutRef<
   typeof SelectContent
->;
+>
 
 function ModelSelectorContent({
   className,
   children,
   ...props
 }: ModelSelectorContentProps) {
-  const { models } = useModelSelectorContext();
+  const { models } = useModelSelectorContext()
 
   return (
     <SelectContent
       data-slot="model-selector-content"
-      className={cn("min-w-[180px]", className)}
+      className={cn("min-w-45", className)}
       {...props}
     >
       {children ??
@@ -161,15 +162,15 @@ function ModelSelectorContent({
           />
         ))}
     </SelectContent>
-  );
+  )
 }
 
 export type ModelSelectorItemProps = Omit<
   ComponentPropsWithoutRef<typeof SelectItem>,
   "value" | "children"
 > & {
-  model: ModelOption;
-};
+  model: ModelOption
+}
 
 function ModelSelectorItem({
   model,
@@ -182,16 +183,16 @@ function ModelSelectorItem({
       value={model.id}
       textValue={model.name}
       className={cn(
-        "relative flex w-full cursor-default select-none items-center gap-2 rounded-lg py-2 pr-9 pl-3 text-sm outline-none",
+        "relative flex w-full cursor-default items-center gap-2 rounded-lg py-2 pr-9 pl-3 text-sm outline-none select-none",
         "focus:bg-accent focus:text-accent-foreground",
-        "data-[disabled]:pointer-events-none data-[disabled]:opacity-50",
-        className,
+        "data-disabled:pointer-events-none data-disabled:opacity-50",
+        className
       )}
       {...props}
     >
       <span className="absolute right-3 flex size-4 items-center justify-center">
         <SelectPrimitive.ItemIndicator>
-          <CheckIcon className="size-4" />
+          <HugeiconsIcon icon={Tick02Icon} size={16} />
         </SelectPrimitive.ItemIndicator>
       </span>
       <SelectPrimitive.ItemText>
@@ -205,18 +206,18 @@ function ModelSelectorItem({
         </span>
       </SelectPrimitive.ItemText>
       {model.description && (
-        <span className="truncate text-muted-foreground text-xs">
+        <span className="truncate text-xs text-muted-foreground">
           {model.description}
         </span>
       )}
     </SelectPrimitive.Item>
-  );
+  )
 }
 
 export type ModelSelectorProps = Omit<ModelSelectorRootProps, "children"> &
   VariantProps<typeof selectTriggerVariants> & {
-    contentClassName?: string;
-  };
+    contentClassName?: string
+  }
 
 const ModelSelectorImpl = ({
   value: controlledValue,
@@ -228,22 +229,22 @@ const ModelSelectorImpl = ({
   contentClassName,
   ...forwardedProps
 }: ModelSelectorProps) => {
-  const isControlled = controlledValue !== undefined;
+  const isControlled = controlledValue !== undefined
   const [internalValue, setInternalValue] = useState(
-    () => defaultValue ?? models[0]?.id ?? "",
-  );
+    () => defaultValue ?? models[0]?.id ?? ""
+  )
 
-  const value = isControlled ? controlledValue : internalValue;
-  const onValueChange = controlledOnValueChange ?? setInternalValue;
+  const value = isControlled ? controlledValue : internalValue
+  const onValueChange = controlledOnValueChange ?? setInternalValue
 
-  const api = useAssistantApi();
+  const api = useAssistantApi()
 
   useEffect(() => {
-    const config = { config: { modelName: value } };
+    const config = { config: { modelName: value } }
     return api.modelContext().register({
       getModelContext: () => config,
-    });
-  }, [api, value]);
+    })
+  }, [api, value])
 
   return (
     <ModelSelectorRoot
@@ -255,34 +256,34 @@ const ModelSelectorImpl = ({
       <ModelSelectorTrigger variant={variant} size={size} />
       <ModelSelectorContent className={contentClassName} />
     </ModelSelectorRoot>
-  );
-};
+  )
+}
 
 type ModelSelectorComponent = typeof ModelSelectorImpl & {
-  displayName?: string;
-  Root: typeof ModelSelectorRoot;
-  Trigger: typeof ModelSelectorTrigger;
-  Content: typeof ModelSelectorContent;
-  Item: typeof ModelSelectorItem;
-  Value: typeof ModelSelectorValue;
-};
+  displayName?: string
+  Root: typeof ModelSelectorRoot
+  Trigger: typeof ModelSelectorTrigger
+  Content: typeof ModelSelectorContent
+  Item: typeof ModelSelectorItem
+  Value: typeof ModelSelectorValue
+}
 
 const ModelSelector = memo(
-  ModelSelectorImpl,
-) as unknown as ModelSelectorComponent;
+  ModelSelectorImpl
+) as unknown as ModelSelectorComponent
 
-ModelSelector.displayName = "ModelSelector";
-ModelSelector.Root = ModelSelectorRoot;
-ModelSelector.Trigger = ModelSelectorTrigger;
-ModelSelector.Content = ModelSelectorContent;
-ModelSelector.Item = ModelSelectorItem;
-ModelSelector.Value = ModelSelectorValue;
+ModelSelector.displayName = "ModelSelector"
+ModelSelector.Root = ModelSelectorRoot
+ModelSelector.Trigger = ModelSelectorTrigger
+ModelSelector.Content = ModelSelectorContent
+ModelSelector.Item = ModelSelectorItem
+ModelSelector.Value = ModelSelectorValue
 
 export {
   ModelSelector,
-  ModelSelectorRoot,
-  ModelSelectorTrigger,
   ModelSelectorContent,
   ModelSelectorItem,
+  ModelSelectorRoot,
+  ModelSelectorTrigger,
   ModelSelectorValue,
-};
+}

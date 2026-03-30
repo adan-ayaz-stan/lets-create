@@ -18,19 +18,59 @@ function withJitter(delayMs: number, jitterRatio: number) {
   return Math.max(0, Math.round(delayMs + offset))
 }
 
+function collectErrorStrings(error: unknown): string[] {
+  if (error == null) return []
+
+  if (typeof error === "string") return [error]
+
+  if (error instanceof Error) {
+    return [error.message, error.name]
+  }
+
+  if (typeof error === "object") {
+    const obj = error as Record<string, unknown>
+    const out: string[] = []
+
+    const directKeys = ["message", "code", "type", "error", "error_type"]
+    for (const key of directKeys) {
+      const value = obj[key]
+      if (typeof value === "string" || typeof value === "number") {
+        out.push(String(value))
+      }
+    }
+
+    const metadata = obj.metadata
+    if (metadata && typeof metadata === "object") {
+      const md = metadata as Record<string, unknown>
+      for (const key of ["error_type", "code", "message"]) {
+        const value = md[key]
+        if (typeof value === "string" || typeof value === "number") {
+          out.push(String(value))
+        }
+      }
+    }
+
+    return out
+  }
+
+  return [String(error)]
+}
+
 export function isRetryableModelError(error: unknown) {
-  const message = (
-    error instanceof Error ? error.message : String(error)
-  ).toLowerCase()
+  const message = collectErrorStrings(error).join(" ").toLowerCase()
 
   return [
     "timeout",
     "network",
+    "connection lost",
+    "provider_unavailable",
+    "provider unavailable",
     "temporarily unavailable",
     "service unavailable",
     "gateway timeout",
     "too many requests",
     "rate limit",
+    "econnrefused",
     "429",
     "500",
     "502",

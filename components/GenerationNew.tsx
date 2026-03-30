@@ -57,7 +57,7 @@ export default function GenerationNew({
   return (
     <div
       className="flex h-screen w-screen flex-col overflow-hidden text-foreground"
-      style={{ background: "#020c1e" }}
+      style={{ background: "var(--background)" }}
     >
       {/* ── Revamped Header ── */}
       <motion.header
@@ -67,12 +67,11 @@ export default function GenerationNew({
         className="relative z-20 flex h-13 shrink-0 items-center justify-between px-4"
         style={{
           height: "52px",
-          background:
-            "linear-gradient(90deg, rgba(2,12,30,0.95) 0%, rgba(4,18,44,0.95) 50%, rgba(2,12,30,0.95) 100%)",
-          borderBottom: "1px solid rgba(59, 130, 246, 0.18)",
+          background: "color-mix(in oklch, var(--background) 92%, transparent)",
+          borderBottom: "1px solid var(--border)",
           backdropFilter: "blur(16px)",
           boxShadow:
-            "0 1px 0 0 rgba(59, 130, 246, 0.08), 0 4px 24px 0 rgba(0,0,0,0.4)",
+            "0 8px 20px color-mix(in oklch, var(--foreground) 4%, transparent)",
         }}
       >
         {/* Left: Home button + logo */}
@@ -82,13 +81,14 @@ export default function GenerationNew({
             <motion.div
               className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors"
               style={{
-                border: "1px solid rgba(59, 130, 246, 0.2)",
-                background: "rgba(29, 78, 216, 0.08)",
-                color: "#93c5fd",
+                border: "1px solid var(--border)",
+                background: "var(--muted)",
+                color: "var(--foreground)",
               }}
               whileHover={{
-                background: "rgba(29, 78, 216, 0.2)",
-                borderColor: "rgba(59, 130, 246, 0.45)",
+                background: "var(--accent)",
+                borderColor:
+                  "color-mix(in oklch, var(--primary) 45%, transparent)",
                 x: -2,
               }}
               whileTap={{ scale: 0.96 }}
@@ -104,18 +104,15 @@ export default function GenerationNew({
           </Link>
 
           {/* Divider */}
-          <div
-            className="h-4 w-px"
-            style={{ background: "rgba(59, 130, 246, 0.2)" }}
-          />
+          <div className="h-4 w-px" style={{ background: "var(--border)" }} />
 
           {/* Brand mark */}
           <div className="flex items-center gap-2">
             <motion.div
               className="flex h-7 w-7 items-center justify-center rounded-md"
               style={{
-                background: "linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%)",
-                boxShadow: "0 0 12px rgba(59, 130, 246, 0.35)",
+                background: "var(--muted)",
+                border: "1px solid var(--border)",
               }}
               whileHover={{ scale: 1.08, rotate: 4 }}
               transition={{ type: "spring", stiffness: 400 }}
@@ -123,15 +120,13 @@ export default function GenerationNew({
               <HugeiconsIcon
                 icon={SourceCodeIcon}
                 size={14}
-                className="text-white"
+                className="text-primary"
               />
             </motion.div>
             <span
               className="text-sm font-semibold"
               style={{
-                background: "linear-gradient(90deg, #e2e8f0, #93c5fd)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
+                color: "var(--foreground)",
               }}
             >
               IDE
@@ -142,22 +137,22 @@ export default function GenerationNew({
         {/* Center: Status / project indicator */}
         <div className="absolute left-1/2 flex -translate-x-1/2 items-center gap-2">
           <motion.div
-            className="h-1.5 w-1.5 rounded-full bg-emerald-400"
+            className="h-1.5 w-1.5 rounded-full bg-primary/70"
             animate={{ opacity: [1, 0.3, 1], scale: [1, 1.3, 1] }}
             transition={{ duration: 2.2, repeat: Infinity }}
           />
           <span
             className="hidden text-xs font-medium sm:block"
-            style={{ color: "#475569" }}
+            style={{ color: "var(--muted-foreground)" }}
           >
             Session active
           </span>
           <span
             className="hidden max-w-45 truncate rounded-md px-2 py-0.5 text-xs sm:block"
             style={{
-              background: "rgba(29, 78, 216, 0.12)",
-              border: "1px solid rgba(59, 130, 246, 0.18)",
-              color: "#64748b",
+              background: "var(--muted)",
+              border: "1px solid var(--border)",
+              color: "var(--muted-foreground)",
               fontFamily: "monospace",
             }}
           >
@@ -170,8 +165,8 @@ export default function GenerationNew({
           <motion.div
             className="hidden items-center gap-2 rounded-lg px-3 py-1.5 sm:flex"
             style={{
-              background: "rgba(14, 165, 233, 0.08)",
-              border: "1px solid rgba(14, 165, 233, 0.2)",
+              background: "var(--muted)",
+              border: "1px solid var(--border)",
             }}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -180,10 +175,13 @@ export default function GenerationNew({
             <div
               className="h-1.5 w-1.5 rounded-full"
               style={{
-                background: "linear-gradient(135deg, #3b82f6, #0ea5e9)",
+                background: "var(--primary)",
               }}
             />
-            <span className="text-xs font-medium" style={{ color: "#7dd3fc" }}>
+            <span
+              className="text-xs font-medium"
+              style={{ color: "var(--foreground)" }}
+            >
               {model}
             </span>
           </motion.div>
@@ -202,8 +200,9 @@ export default function GenerationNew({
             <div
               className="border-b px-4 py-2"
               style={{
-                background: "rgba(4, 18, 44, 0.6)",
-                borderColor: "rgba(59, 130, 246, 0.12)",
+                background:
+                  "color-mix(in oklch, var(--muted) 50%, transparent)",
+                borderColor: "var(--border)",
               }}
             >
               <TabsList className="grid w-full grid-cols-2">
@@ -260,8 +259,9 @@ export default function GenerationNew({
                   <div
                     className="flex h-10 items-center border-b px-2"
                     style={{
-                      background: "rgba(4, 18, 44, 0.5)",
-                      borderColor: "rgba(59, 130, 246, 0.12)",
+                      background:
+                        "color-mix(in oklch, var(--muted) 45%, transparent)",
+                      borderColor: "var(--border)",
                     }}
                   >
                     <TabsList className="h-8">

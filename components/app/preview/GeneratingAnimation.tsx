@@ -6,7 +6,7 @@ const GeneratingAnimation = () => (
       {[0, 1, 2, 3].map((i) => (
         <motion.div
           key={i}
-          className="h-10 w-2.5 rounded-full bg-indigo-500"
+          className="h-10 w-2.5 rounded-full bg-primary"
           animate={{ scaleY: [0.3, 1, 0.3], opacity: [0.4, 1, 0.4] }}
           transition={{
             duration: 1,
@@ -17,7 +17,13 @@ const GeneratingAnimation = () => (
         />
       ))}
     </div>
-    <span className="text-sm font-medium tracking-widest text-gray-500 uppercase">
+    <span
+      className="text-sm font-medium tracking-widest uppercase"
+      style={{
+        color: "hsl(var(--muted-foreground))",
+        fontFamily: "'DM Mono', monospace",
+      }}
+    >
       Compiling Changes...
     </span>
   </div>

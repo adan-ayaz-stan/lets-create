@@ -124,11 +124,34 @@ ${buildSystemPrompt()}.`,
             }
           }
 
-          const runResult = await runAutonomousWorkflow({
-            projectId,
-            sessionId,
-            userPrompt: workflowPrompt,
-          })
+          let runResult
+          try {
+            runResult = await runAutonomousWorkflow({
+              projectId,
+              sessionId,
+              userPrompt: workflowPrompt,
+            })
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error)
+            return {
+              success: false,
+              changedFiles: [],
+              deletedFiles: [],
+              progressLog: [
+                `Autonomous workflow failed due to provider/network issue: ${message}`,
+              ],
+              summary:
+                "Autonomous workflow could not complete due to a transient provider/network issue.",
+              fixAttempts: 0,
+              buildResult: {
+                success: false,
+                errors: [{ file: "workflow", message }],
+                attempt: 0,
+              },
+              syncToken: `${Date.now()}`,
+            }
+          }
 
           return {
             ...runResult,
@@ -176,7 +199,7 @@ ${buildSystemPrompt()}.`,
           command: z
             .string()
             .describe(
-              "The exact terminal command to run, e.g., 'npm install lucide-react'"
+              "The exact terminal command to run, e.g., 'npm install @hugeicons/react @hugeicons/core-free-icons'"
             ),
         }),
       }),

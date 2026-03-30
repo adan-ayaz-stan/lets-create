@@ -95,12 +95,61 @@ export async function runAutonomousWorkflow({
     progressLog: [],
   }
 
-  const finalState = await withExponentialBackoff(
-    () => workflowGraph.invoke(initialState),
-    {
-      maxAttempts: 3,
+  const retryLog: string[] = []
+
+  let finalState: typeof AgentState.State
+  try {
+    finalState = await withExponentialBackoff(
+      () => workflowGraph.invoke(initialState),
+      {
+        maxAttempts: 3,
+        onRetry: (attempt, error, nextDelayMs) => {
+          const message = error instanceof Error ? error.message : String(error)
+          retryLog.push(
+            `Workflow retry ${attempt}/3 after transient model error: ${message}. Retrying in ${nextDelayMs}ms.`
+          )
+        },
+      }
+    )
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const progressLog = [
+      ...retryLog,
+      `Workflow failed after retries: ${message}`,
+    ]
+
+    return {
+      success: false,
+      changedFiles: [],
+      deletedFiles: [],
+      progressLog,
+      summary: buildSummary({
+        changedFiles: [],
+        deletedFiles: [],
+        progressLog,
+        success: false,
+        buildResult: {
+          success: false,
+          errors: [{ file: "workflow", message }],
+          attempt: 0,
+        },
+      }),
+      fixAttempts: 0,
+      buildResult: {
+        success: false,
+        errors: [{ file: "workflow", message }],
+        attempt: 0,
+      },
     }
-  )
+  }
+
+  if (retryLog.length > 0) {
+    finalState = {
+      ...finalState,
+      progressLog: [...retryLog, ...finalState.progressLog],
+    }
+  }
+
   const finalSnapshot = finalState.vfsSnapshot || initialSnapshot
 
   const changedEntries = Object.entries(finalSnapshot).filter(

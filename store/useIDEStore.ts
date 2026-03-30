@@ -193,7 +193,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
           }
 
           throw new Error(
-            "WebContainer requires cross-origin isolation. Ensure COOP/COEP headers are present and open the app via /website-builder."
+            "WebContainer requires cross-origin isolation. Ensure COOP/COEP headers are present and open the app via ."
           )
         }
       }
@@ -329,7 +329,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     // 5. --- NEW: Sync to Database ---
     // This runs in the background (fire-and-forget) so it doesn't block the UI
     if (activeProjectId) {
-      fetch(`/website-builder/api/projects/${activeProjectId}/files`, {
+      fetch(`/api/projects/${activeProjectId}/files`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -394,7 +394,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     // --- Persist empty folder by saving a hidden .keep file ---
     if (activeProjectId) {
       const keepFilePath = `${path}/.keep`
-      fetch(`/website-builder/api/projects/${activeProjectId}/files`, {
+      fetch(`/api/projects/${activeProjectId}/files`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ files: { [keepFilePath]: "" } }),
@@ -430,7 +430,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     // 4. --- Remove from Postgres ---
     if (activeProjectId) {
       fetch(
-        `/website-builder/api/projects/${activeProjectId}/files?path=${encodeURIComponent(path)}`,
+        `/api/projects/${activeProjectId}/files?path=${encodeURIComponent(path)}`,
         {
           method: "DELETE",
         }
@@ -544,9 +544,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
 
   syncProjectFilesFromServer: async (projectId, paths) => {
     const { wcInstance, vfs } = get()
-    const response = await fetch(
-      `/website-builder/api/projects/${projectId}/files`
-    )
+    const response = await fetch(`/api/projects/${projectId}/files`)
 
     if (!response.ok) {
       throw new Error(`Failed to sync files from server: ${response.status}`)
