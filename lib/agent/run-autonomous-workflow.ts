@@ -4,6 +4,7 @@ import {
   upsertProjectFiles,
 } from "@/lib/db/queries"
 import { workflowGraph } from "./graph"
+import { withExponentialBackoff } from "./retry-utils"
 import { AgentState } from "./state"
 
 type WorkflowInput = {
@@ -94,7 +95,12 @@ export async function runAutonomousWorkflow({
     progressLog: [],
   }
 
-  const finalState = await workflowGraph.invoke(initialState)
+  const finalState = await withExponentialBackoff(
+    () => workflowGraph.invoke(initialState),
+    {
+      maxAttempts: 3,
+    }
+  )
   const finalSnapshot = finalState.vfsSnapshot || initialSnapshot
 
   const changedEntries = Object.entries(finalSnapshot).filter(

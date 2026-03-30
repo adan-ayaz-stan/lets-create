@@ -3,6 +3,7 @@ import { coderAgentNode } from "./nodes/coder-agent"
 import { dispatcherNode } from "./nodes/dispatcher"
 import { pmAgentNode } from "./nodes/pm-agent"
 import { verifierNode } from "./nodes/verifier"
+import { isRetryableModelError } from "./retry-utils"
 import { AgentState } from "./state"
 
 const shouldContinueCoding = (state: typeof AgentState.State) => {
@@ -20,7 +21,12 @@ const verifyRouting = (state: typeof AgentState.State) => {
 }
 
 export const workflowGraph = new StateGraph(AgentState)
-  .addNode("pmAgent", pmAgentNode)
+  .addNode("pmAgent", pmAgentNode, {
+    retryPolicy: {
+      maxAttempts: 3,
+      retryOn: isRetryableModelError,
+    },
+  })
   .addNode("dispatcher", dispatcherNode)
   .addNode("coderAgent", coderAgentNode)
   .addNode("verifier", verifierNode)

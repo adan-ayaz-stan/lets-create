@@ -76,6 +76,7 @@ export async function POST(req: Request) {
   // 3. Pass the mapped coreMessages to streamText
   const result = streamText({
     model: getModel(model),
+    maxRetries: 3,
     system: `You have access to the user's workspace via tools. Use createFile, patchFile, readFile, searchWorkspace, listDirectory and runCommand to interact with the codebase.
 
 When executionMode is autonomous, call runAutonomousWorkflow first for coding implementation requests, then provide a concise summary based on its output.
