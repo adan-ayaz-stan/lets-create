@@ -1,3 +1,4 @@
+// app/api/projects/[id]/chat-sessions/[sessionId]/route.ts
 import { deleteChatSession, getProject, updateChatSessionTitle } from "@/lib/db/queries"
 import { createClient } from "@/lib/server"
 import { NextResponse } from "next/server"

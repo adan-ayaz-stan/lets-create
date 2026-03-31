@@ -1,3 +1,4 @@
+// components/ProjectDashboard.tsx
 "use client"
 
 import { Project } from "@/lib/types"

@@ -1,3 +1,4 @@
+// app/api/chat/route.ts
 import { appConfig } from "@/config/app.config"
 import { runAutonomousWorkflow } from "@/lib/agent/run-autonomous-workflow"
 import { getModel } from "@/lib/ai"

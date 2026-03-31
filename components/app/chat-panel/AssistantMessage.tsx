@@ -1,3 +1,4 @@
+// components/app/chat-panel/AssistantMessage.tsx
 import { MarkdownText } from "@/components/markdown-text"
 import { ToolFallback } from "@/components/tool-fallback"
 import { MessagePrimitive } from "@assistant-ui/react"

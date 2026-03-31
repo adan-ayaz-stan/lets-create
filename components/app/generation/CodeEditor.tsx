@@ -1,3 +1,4 @@
+// components/app/generation/CodeEditor.tsx
 import { useIDEStore } from "@/store/useIDEStore"
 import Editor, { useMonaco } from "@monaco-editor/react"
 import { useEffect, useRef, useState } from "react"

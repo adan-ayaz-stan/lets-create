@@ -1,3 +1,4 @@
+// components/app/generation/PreviewWindow.tsx
 import { useIDEStore } from "@/store/useIDEStore"
 import { AnimatePresence, motion } from "motion/react"
 import PreviewStateOverlay, {

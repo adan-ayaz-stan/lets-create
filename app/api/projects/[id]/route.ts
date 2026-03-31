@@ -1,3 +1,4 @@
+// app/api/projects/[id]/route.ts
 import { deleteProject, getProject, updateProject } from "@/lib/db/queries"
 import { createClient } from "@/lib/server"
 import { NextResponse } from "next/server"

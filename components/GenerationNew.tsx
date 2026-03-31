@@ -1,3 +1,4 @@
+// components/GenerationNew.tsx
 "use client"
 
 import {

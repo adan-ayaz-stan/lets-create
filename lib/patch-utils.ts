@@ -1,3 +1,4 @@
+// lib/patch-utils.ts
 import { applyPatch } from 'diff';
 
 export function applyAIPatch(originalContent: string, unidiffPatch: string): string {

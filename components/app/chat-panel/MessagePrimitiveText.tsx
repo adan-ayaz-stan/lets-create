@@ -1,3 +1,4 @@
+// components/app/chat-panel/MessagePrimitiveText.tsx
 import { MessagePartPrimitive } from "@assistant-ui/react"
 
 export default function MessagePartPrimitiveText() {

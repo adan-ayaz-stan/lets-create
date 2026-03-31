@@ -1,3 +1,4 @@
+// lib/db/queries.ts
 /**
  * lib/db/queries.ts
  *

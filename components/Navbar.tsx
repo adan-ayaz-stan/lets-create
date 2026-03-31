@@ -1,3 +1,4 @@
+// components/Navbar.tsx
 "use client"
 
 import { SHARED_NAV_ITEMS, isNavItemActive } from "@/components/nav-links"

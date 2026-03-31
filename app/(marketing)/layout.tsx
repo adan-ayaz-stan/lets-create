@@ -1,3 +1,4 @@
+// app/(marketing)/layout.tsx
 import { Navbar } from "@/components/Navbar"
 import { Footer } from "@/components/Footer"
 

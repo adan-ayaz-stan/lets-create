@@ -1,3 +1,4 @@
+// components/app/preview/GeneratingAnimation.tsx
 import { motion } from "motion/react"
 
 const GeneratingAnimation = () => (

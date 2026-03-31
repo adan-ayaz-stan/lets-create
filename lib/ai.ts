@@ -1,3 +1,4 @@
+// lib/ai.ts
 import appConfig from "@/config/app.config"
 import { createGoogleGenerativeAI } from "@ai-sdk/google"
 import { createOpenAI } from "@ai-sdk/openai"

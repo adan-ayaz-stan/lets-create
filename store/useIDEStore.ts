@@ -1,3 +1,4 @@
+// store/useIDEStore.ts
 import { applyAIPatch } from "@/lib/patch-utils" // Assuming you created this from earlier
 import { WebContainer, WebContainerProcess } from "@webcontainer/api"
 import { create } from "zustand"

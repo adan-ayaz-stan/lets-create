@@ -1,3 +1,4 @@
+// lib/agent/state.ts
 import { Annotation } from "@langchain/langgraph"
 import { z } from "zod"
 

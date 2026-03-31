@@ -1,3 +1,4 @@
+// lib/agent/nodes/verifier.ts
 import ts from "typescript"
 import { AgentState } from "../state"
 

@@ -1,3 +1,4 @@
+// components/nav-links.ts
 export type NavItem = {
   name: string
   href: string

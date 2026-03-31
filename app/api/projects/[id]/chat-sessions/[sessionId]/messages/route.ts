@@ -1,3 +1,4 @@
+// app/api/projects/[id]/chat-sessions/[sessionId]/messages/route.ts
 import { getProject, getSessionMessages } from "@/lib/db/queries"
 import { createClient } from "@/lib/server"
 import { NextResponse } from "next/server"

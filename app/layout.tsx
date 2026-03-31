@@ -1,3 +1,4 @@
+// app/layout.tsx
 import type { Metadata } from "next";
 import { Figtree, Instrument_Serif, JetBrains_Mono } from "next/font/google";
 

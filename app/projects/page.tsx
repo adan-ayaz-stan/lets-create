@@ -1,3 +1,4 @@
+// app/projects/page.tsx
 import ProjectDashboard from "@/components/ProjectDashboard"
 import {
   addMessage,

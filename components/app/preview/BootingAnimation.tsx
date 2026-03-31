@@ -1,3 +1,4 @@
+// components/app/preview/BootingAnimation.tsx
 import { motion } from "motion/react"
 
 const BootingAnimation = () => (

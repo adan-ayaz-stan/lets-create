@@ -1,3 +1,4 @@
+// components/app/generation/TerminalPanel.tsx
 import { useIDEStore } from "@/store/useIDEStore"
 import { FitAddon } from "@xterm/addon-fit"
 import { Terminal } from "@xterm/xterm"

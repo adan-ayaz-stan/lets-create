@@ -1,3 +1,4 @@
+// app/(marketing)/page.tsx
 "use client"
 
 import { createClient } from "@/lib/client"

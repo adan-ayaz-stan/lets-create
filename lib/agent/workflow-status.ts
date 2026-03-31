@@ -1,3 +1,4 @@
+// lib/agent/workflow-status.ts
 import {
   getAgentTasks,
   getFullProgressLog,
@@ -148,7 +149,10 @@ export async function getWorkflowStatus(params: {
   projectId: string
   sessionId: string
 }): Promise<WorkflowLiveStatus | null> {
-  const run = await getLatestAgentRunForSession(params.projectId, params.sessionId)
+  const run = await getLatestAgentRunForSession(
+    params.projectId,
+    params.sessionId
+  )
   if (!run) return null
 
   const [tasks, progressRows] = await Promise.all([

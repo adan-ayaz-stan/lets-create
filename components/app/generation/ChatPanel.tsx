@@ -1,3 +1,4 @@
+// components/app/generation/ChatPanel.tsx
 "use client"
 
 import { useIDEStore } from "@/store/useIDEStore"
@@ -772,7 +773,9 @@ export default function ChatPanel({
                           "color-mix(in oklch, var(--muted) 45%, transparent)",
                       }}
                     >
-                      {timing.node}: {Math.max(0, Math.round(timing.durationMs / 1000))}s ({timing.eventCount})
+                      {timing.node}:{" "}
+                      {Math.max(0, Math.round(timing.durationMs / 1000))}s (
+                      {timing.eventCount})
                     </span>
                   ))}
                 </div>

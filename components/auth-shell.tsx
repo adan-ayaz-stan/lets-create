@@ -1,3 +1,4 @@
+// components/auth-shell.tsx
 "use client"
 
 import { motion } from "motion/react"

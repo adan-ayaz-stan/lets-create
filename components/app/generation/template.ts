@@ -1,3 +1,4 @@
+// components/app/generation/template.ts
 export const reactViteTemplate = {
   "package.json": JSON.stringify(
     {

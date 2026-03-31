@@ -1,3 +1,4 @@
+// components/app/preview/PreviewStateOverlay.tsx
 import { AnimatePresence, motion } from "motion/react"
 import BootingAnimation from "./BootingAnimation"
 import GeneratingAnimation from "./GeneratingAnimation"

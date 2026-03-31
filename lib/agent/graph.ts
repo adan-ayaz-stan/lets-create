@@ -1,9 +1,10 @@
-import { END, START, StateGraph } from "@langchain/langgraph"
+// lib/agent/graph.ts
 import {
   appendProgress,
   updateAgentRunStatus,
   updateAgentTaskStatus,
 } from "@/lib/db/queries"
+import { END, START, StateGraph } from "@langchain/langgraph"
 import { coderAgentNode } from "./nodes/coder-agent"
 import { dispatcherNode } from "./nodes/dispatcher"
 import { importResolverNode } from "./nodes/import-resolver"
@@ -89,8 +90,8 @@ function withLiveStatus(
       const previousTasksById = Object.fromEntries(
         state.tasks.map((task) => [task.id, task])
       )
-      const nextTasks = (update.tasks as AgentStateType["tasks"] | undefined) ||
-        state.tasks
+      const nextTasks =
+        (update.tasks as AgentStateType["tasks"] | undefined) || state.tasks
 
       for (const nextTask of nextTasks) {
         const previousTask = previousTasksById[nextTask.id]
@@ -99,8 +100,10 @@ function withLiveStatus(
         if (previousTask.status === nextTask.status) continue
 
         await updateAgentTaskStatus(dbTaskId, nextTask.status, {
-          outputSummary: nextTask.status === "done" ? nextTask.output : undefined,
-          errorDetail: nextTask.status === "failed" ? nextTask.output : undefined,
+          outputSummary:
+            nextTask.status === "done" ? nextTask.output : undefined,
+          errorDetail:
+            nextTask.status === "failed" ? nextTask.output : undefined,
         })
       }
 
@@ -136,8 +139,9 @@ function withLiveStatus(
             currentTaskId: taskView.currentTaskId,
             currentTaskDescription: taskView.currentTaskDescription,
             taskCount: taskView.tasks.length,
-            taskDoneCount: taskView.tasks.filter((task) => task.status === "done")
-              .length,
+            taskDoneCount: taskView.tasks.filter(
+              (task) => task.status === "done"
+            ).length,
           },
         })
       }

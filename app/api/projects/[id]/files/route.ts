@@ -1,3 +1,4 @@
+// app/api/projects/[id]/files/route.ts
 import {
   deleteProjectFile,
   getProject,

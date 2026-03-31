@@ -1,3 +1,4 @@
+// app/auth/forgot-password/page.tsx
 import { AuthShell } from "@/components/auth-shell";
 import { ForgotPasswordForm } from "@/components/forgot-password-form";
 

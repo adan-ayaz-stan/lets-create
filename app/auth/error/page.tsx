@@ -1,3 +1,4 @@
+// app/auth/error/page.tsx
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ error: string }> }) {

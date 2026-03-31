@@ -1,3 +1,4 @@
+// proxy.ts
 import { updateSession } from '@/lib/middleware'
 import { NextResponse, type NextRequest } from 'next/server'
 

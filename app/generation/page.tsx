@@ -1,3 +1,4 @@
+// app/generation/page.tsx
 import { reactViteTemplate } from "@/components/app/generation/template"
 import GenerationNew from "@/components/GenerationNew"
 import {

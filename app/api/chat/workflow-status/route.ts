@@ -1,7 +1,8 @@
-import { getWorkflowStatus } from "../../../../lib/agent/workflow-status"
+// app/api/chat/workflow-status/route.ts
 import { getProject } from "@/lib/db/queries"
 import { createClient } from "@/lib/server"
 import { NextResponse } from "next/server"
+import { getWorkflowStatus } from "../../../../lib/agent/workflow-status"
 
 export async function GET(request: Request) {
   const supabase = await createClient()
