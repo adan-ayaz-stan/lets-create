@@ -53,7 +53,12 @@ export default function GenerationNew({
       await loadProject(projectId, initialFiles)
     }
     initIDE()
-  }, [projectId, initialFiles, bootContainer, loadProject])
+
+    return () => {
+      // Force fresh load next time this project (or any project) mounts
+      useIDEStore.setState({ activeProjectId: null })
+    }
+  }, []) // NOTE: empty deps — only run once per mount
 
   return (
     <div

@@ -8,7 +8,7 @@ import {
   getUserDailyMessageCount,
 } from "@/lib/db/queries"
 import { createClient } from "@/lib/server"
-import { convertToModelMessages, streamText, tool } from "ai"
+import { convertToModelMessages, stepCountIs, streamText, tool } from "ai"
 import { z } from "zod"
 
 export async function POST(req: Request) {
@@ -242,7 +242,8 @@ ${buildSystemPrompt()}.`,
       ? streamText({
           ...sharedStreamConfig,
           tools: { runAutonomousWorkflow: runAutonomousWorkflowTool },
-          toolChoice: { type: "tool", toolName: "runAutonomousWorkflow" },
+          toolChoice: "auto",
+          stopWhen: stepCountIs(5),
         })
       : streamText({
           ...sharedStreamConfig,

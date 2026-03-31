@@ -16,6 +16,7 @@ interface IDEStore {
   wcInstance: WebContainer | null
   bootStatus: "idle" | "booting" | "ready" | "error"
   isDevServerRestarting: boolean
+  isLoadingProject: boolean
   devProcess: WebContainerProcess | null
   previewUrl: string | null
   previewRefreshVersion: number
@@ -139,6 +140,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
   wcInstance: null,
   bootStatus: "idle",
   isDevServerRestarting: false,
+  isLoadingProject: false,
   devProcess: null,
   previewUrl: null,
   previewRefreshVersion: 0,
@@ -231,17 +233,21 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     const {
       wcInstance,
       devProcess,
-      activeProjectId,
+      isLoadingProject,
       appendTerminal,
       createFile,
     } = get()
     if (!wcInstance) throw new Error("WebContainer not booted")
-    if (activeProjectId === projectId) return
+
+    // Only skip if we're ALREADY loading this exact project right now
+    // (prevents double-firing from StrictMode), not across navigations
+    if (isLoadingProject) return
 
     appendTerminal(`\n\r--- Loading Project: ${projectId} ---\n\r`)
 
     // 🛑 RESET THE STATUS TO BOOTING SO CHAT WAITS
     set({
+      isLoadingProject: true,
       activeProjectId: projectId,
       previewUrl: null,
       vfs: {},
@@ -271,7 +277,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
 
     if ((await installProcess.exit) !== 0) {
       appendTerminal("Error during npm install.")
-      set({ bootStatus: "error" }) // Catch the error here too
+      set({ bootStatus: "error", isLoadingProject: false }) // Reset loading flag on error
       return
     }
 
@@ -279,7 +285,11 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     const startProcess = await wcInstance.spawn("npm", ["run", "dev"])
 
     // 🟢 FINALLY! Set ready only when the dev server is spawned
-    set({ devProcess: startProcess, bootStatus: "ready" })
+    set({
+      devProcess: startProcess,
+      bootStatus: "ready",
+      isLoadingProject: false,
+    })
 
     startProcess.output.pipeTo(new WritableStream({ write: appendTerminal }))
   },
