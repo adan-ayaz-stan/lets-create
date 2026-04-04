@@ -16,6 +16,10 @@ export default defineConfig({
   },
   test: {
     clearMocks: true,
+    coverage: {
+      provider: "v8",
+      include: ["lib/agent/**", "components/app/generation/**"],
+    },
     browser: {
       provider: playwright(),
     },

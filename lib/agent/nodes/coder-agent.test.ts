@@ -134,4 +134,99 @@ describe("coderAgentNode", () => {
     )
     expect(result.progressLog[1]).toContain("Cannot patch missing file")
   })
+
+  it("rejects unsafe createFile paths and fails the task", async () => {
+    vi.mocked(generateText).mockImplementation(async (options: any) => {
+      await options.tools.createFile.execute({
+        path: "../outside.ts",
+        content: "export const pwned = true",
+      })
+      return { text: "unreachable" } as never
+    })
+
+    const task = {
+      id: "task_unsafe",
+      description: "Try unsafe write",
+      fileToCreate: "src/safe.ts",
+      filesToRead: [],
+      dependsOn: [],
+      status: "pending" as const,
+    }
+
+    const state = createMockState({
+      tasks: [task],
+      currentTaskId: "task_unsafe",
+      vfsSnapshot: {},
+    })
+
+    const result = await coderAgentNode(state)
+
+    expect(result.completedTasks?.task_unsafe?.status).toBe("failed")
+    expect(result.progressLog?.[1]).toContain("Unsafe path segment")
+  })
+
+  // [U9] - both createFile and patchFile called in one run — progress log summary counts both correctly
+  it("logs counts for both file creations and modifications when both occur", async () => {
+    vi.mocked(generateText).mockImplementation(async (options: any) => {
+      await options.tools.createFile.execute({
+        path: "src/new.tsx",
+        content: "new",
+      })
+      await options.tools.patchFile.execute({
+        path: "src/existing.tsx",
+        unidiffPatch:
+          "--- src/existing.tsx\n+++ src/existing.tsx\n@@ -1,1 +1,1 @@\n-old\n+patched",
+      })
+      return { text: "did both" } as never
+    })
+
+    const state = createMockState({
+      tasks: [
+        {
+          id: "t1",
+          description: "do both",
+          fileToCreate: "src/new.tsx",
+          filesToRead: [],
+          dependsOn: [],
+          status: "pending",
+        },
+      ],
+      currentTaskId: "t1",
+      vfsSnapshot: { "src/existing.tsx": "old\n" },
+    })
+
+    const result = await coderAgentNode(state)
+    const logLine = result.progressLog?.find((l) => l.startsWith("Made"))
+    expect(logLine).toBe("Made 1 file creation(s) and 1 modification(s)")
+  })
+
+  // [U10] - filesToRead files are injected into system prompt
+  it("injects filesToRead content into the system prompt", async () => {
+    vi.mocked(generateText).mockResolvedValue({ text: "done" } as never)
+
+    const state = createMockState({
+      tasks: [
+        {
+          id: "t1",
+          description: "read files",
+          fileToCreate: "src/new.tsx",
+          filesToRead: ["src/dep.ts"],
+          dependsOn: [],
+          status: "pending",
+        },
+      ],
+      currentTaskId: "t1",
+      vfsSnapshot: { "src/dep.ts": "export const dep = 1;" },
+    })
+
+    await coderAgentNode(state)
+
+    expect(generateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        system: expect.stringContaining(
+          "--- src/dep.ts ---\nexport const dep = 1;"
+        ),
+      })
+    )
+  })
 })

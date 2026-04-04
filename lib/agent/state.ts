@@ -31,6 +31,7 @@ export const BuildResultSchema = z.object({
       line: z.number().optional(),
       message: z.string(),
       code: z.string().optional(),
+      importSpecifier: z.string().optional(),
     })
   ),
   attempt: z.number(),
@@ -79,7 +80,7 @@ export const AgentState = Annotation.Root({
     default: () => [],
   }),
   fixAttempts: Annotation<number>({
-    reducer: (currentState, newState) => currentState + newState,
+    reducer: (_, newState) => newState,
     default: () => 0,
   }),
 

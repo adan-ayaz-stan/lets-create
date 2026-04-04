@@ -244,12 +244,18 @@ export async function runAutonomousWorkflow({
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     const durationMs = Date.now() - startTime
+    const crashNotes: string[] = []
 
     try {
       await updateAgentRunStatus(runId, "failed", {
         errorSummary: message,
       })
     } catch (statusError) {
+      const statusErrorMessage =
+        statusError instanceof Error ? statusError.message : String(statusError)
+      crashNotes.push(
+        `Secondary failure while updating run status: ${statusErrorMessage}`
+      )
       console.error(
         "Failed to update agent run status after crash",
         statusError
@@ -265,6 +271,13 @@ export async function runAutonomousWorkflow({
         metadata: { durationMs },
       })
     } catch (progressError) {
+      const progressErrorMessage =
+        progressError instanceof Error
+          ? progressError.message
+          : String(progressError)
+      crashNotes.push(
+        `Secondary failure while appending crash progress: ${progressErrorMessage}`
+      )
       console.error("Failed to append crash progress event", progressError)
     }
 
@@ -273,7 +286,7 @@ export async function runAutonomousWorkflow({
       success: false,
       changedFiles: [],
       deletedFiles: [],
-      progressLog: [`Workflow crashed: ${message}`],
+      progressLog: [`Workflow crashed: ${message}`, ...crashNotes],
       summary: message,
       durationMs,
       fixAttempts: 0,

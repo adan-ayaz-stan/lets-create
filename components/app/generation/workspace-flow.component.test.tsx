@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import { page } from "vitest/browser"
+import { page, userEvent } from "vitest/browser"
 
 import FileExplorer from "@/components/app/generation/FileExplorer"
 import PreviewWindow from "@/components/app/generation/PreviewWindow"
@@ -106,6 +106,47 @@ describe("IDE workspace flow", () => {
 
     await expect
       .element(page.getByText("AI generating changes..."))
+      .toBeVisible()
+  })
+
+  it("updates store vfs content after editing in code editor", async () => {
+    render(<CodeEditor />)
+
+    await expect
+      .element(
+        page.getByText("Select a file from the explorer to start coding.")
+      )
+      .toBeVisible()
+
+    useIDEStore.getState().setActiveFile("src/App.tsx")
+
+    const editor = page.getByRole("textbox", { name: "code-editor" })
+    await expect.element(editor).toBeVisible()
+
+    await userEvent.fill(editor, "Edited")
+    useIDEStore.getState().setActiveFile(null)
+
+    await vi.waitFor(
+      () => {
+        expect(useIDEStore.getState().vfs["src/App.tsx"]?.content).toContain(
+          "Edited"
+        )
+      },
+      { timeout: 3000 }
+    )
+  })
+
+  it("shows booting placeholder state when bootStatus is not ready", async () => {
+    useIDEStore.setState({
+      bootStatus: "booting",
+      previewUrl: null,
+      isAIGenerating: false,
+    })
+
+    render(<PreviewWindow />)
+
+    await expect
+      .element(page.getByText(/^Booting Environment\.\.\.$/))
       .toBeVisible()
   })
 })

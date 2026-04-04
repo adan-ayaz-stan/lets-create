@@ -1,4 +1,4 @@
-import { AgentState } from "./state";
+import { AgentState, Task } from "./state";
 
 export function createMockState(overrides?: Partial<typeof AgentState.State>): typeof AgentState.State {
   return {
@@ -18,3 +18,15 @@ export function createMockState(overrides?: Partial<typeof AgentState.State>): t
     ...overrides,
   }
 }
+
+export function createMockTask(overrides?: Partial<Task>): Task {
+  return {
+    id: 'test_task_1',
+    description: 'Test task description',
+    fileToCreate: 'src/components/TestComponent.tsx',
+    filesToRead: [],
+    dependsOn: [],
+    status: 'pending',
+    ...overrides,
+  }
+}

@@ -133,7 +133,9 @@ function toLiveStatus(
         task.status === "done" ||
         task.status === "failed"
           ? task.status
-          : "pending",
+          : task.status === "completed"
+            ? "done"
+            : "pending",
     })),
     progressLog,
     startedAt,

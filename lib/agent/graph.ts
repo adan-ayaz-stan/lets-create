@@ -161,7 +161,10 @@ function withLiveStatus(
       }
     }
 
-    return update
+    return {
+      ...update,
+      taskDbIds: mergedTaskDbIds,
+    }
   }
 }
 
@@ -171,12 +174,15 @@ const shouldContinueCoding = (state: typeof AgentState.State) => {
 
 const verifyRouting = (state: typeof AgentState.State) => {
   const lastResult = state.buildResults[state.buildResults.length - 1]
+  const latestAttempt = Math.max(state.fixAttempts, lastResult?.attempt ?? 0)
 
   const hasUnresolvedImportErrors = Boolean(
     lastResult?.errors?.some((error) => error.code === "unresolved-import")
   )
 
-  if (!lastResult || lastResult.success || state.fixAttempts >= 3) {
+  // Terminate if verification passed, there is no result yet, OR the retry
+  // budget has been exhausted.
+  if (!lastResult || lastResult.success || latestAttempt >= 3) {
     return END
   }
 

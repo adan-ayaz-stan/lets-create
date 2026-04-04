@@ -367,10 +367,6 @@ export default function FileExplorer() {
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
               onKeyDown={handleCreate}
-              onBlur={() => {
-                setCreatingItem(null)
-                setNewItemName("")
-              }}
             />
           </div>
         )}
@@ -473,10 +469,6 @@ export default function FileExplorer() {
               value={newItemName}
               onChange={(e) => setNewItemName(e.target.value)}
               onKeyDown={handleCreate}
-              onBlur={() => {
-                setCreatingItem(null)
-                setNewItemName("")
-              }}
             />
           </div>
         )}

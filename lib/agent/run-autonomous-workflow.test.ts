@@ -184,4 +184,78 @@ describe("run-autonomous-workflow", () => {
       }
     )
   })
+
+  it("includes secondary crash-handling failures in progressLog", async () => {
+    vi.mocked(updateAgentRunStatus)
+      .mockRejectedValueOnce(new Error("status service down"))
+      .mockRejectedValueOnce(new Error("status update failed again"))
+
+    vi.mocked(appendProgress).mockRejectedValueOnce(
+      new Error("progress append failed")
+    )
+
+    const result = await runAutonomousWorkflow({
+      projectId: "proj_crash_2",
+      sessionId: "sess_crash_2",
+      userId: "user_crash_2",
+      userPrompt: "Crash with secondary failures",
+      runId: "run_crash_2",
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.progressLog.join(" ")).toContain(
+      "Secondary failure while updating run status"
+    )
+    expect(result.progressLog.join(" ")).toContain(
+      "Secondary failure while appending crash progress"
+    )
+  })
+
+  // [U15] - getProjectFiles throws handles gracefully
+  it("handles getProjectFiles throwing gracefully", async () => {
+    vi.mocked(getProjectFiles).mockRejectedValueOnce(
+      new Error("db error: getProjectFiles failed")
+    )
+
+    const result = await runAutonomousWorkflow({
+      projectId: "proj_files_fail",
+      sessionId: "sess_files_fail",
+      userId: "user_files_fail",
+      userPrompt: "Get files fails",
+      runId: "run_files_fail",
+    })
+
+    expect(result.success).toBe(false)
+    expect(result.summary).toContain("db error: getProjectFiles failed")
+    expect(updateAgentRunStatus).toHaveBeenLastCalledWith(
+      "run_files_fail",
+      "failed",
+      {
+        errorSummary: "db error: getProjectFiles failed",
+      }
+    )
+  })
+
+  // [U16] - assert result.durationMs > 0
+  it("returns a positive durationMs on completion", async () => {
+    vi.mocked(workflowGraph.invoke).mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      return {
+        vfsSnapshot: {},
+        buildResults: [],
+        fixAttempts: 0,
+        progressLog: [],
+      } as never
+    })
+
+    const result = await runAutonomousWorkflow({
+      projectId: "proj_dur",
+      sessionId: "sess_dur",
+      userId: "user_dur",
+      userPrompt: "Duration test",
+      runId: "run_dur",
+    })
+
+    expect(result.durationMs).toBeGreaterThan(0)
+  })
 })

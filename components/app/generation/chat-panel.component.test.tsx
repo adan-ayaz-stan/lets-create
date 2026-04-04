@@ -9,6 +9,12 @@ import { useIDEStore } from "@/store/useIDEStore"
 import { toast } from "sonner"
 import ChatPanel from "./ChatPanel"
 
+let mockChatMessages: Array<{
+  id: string
+  role: "user" | "assistant"
+  parts: Array<{ type: string; text?: string }>
+}> = []
+
 vi.mock("@assistant-ui/react", async () => {
   const actual = await vi.importActual<typeof import("@assistant-ui/react")>(
     "@assistant-ui/react"
@@ -40,7 +46,17 @@ vi.mock("@assistant-ui/react", async () => {
         <div {...props}>{children}</div>
       ),
       Empty: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-      Messages: () => <div data-testid="thread-messages" />,
+      Messages: () => (
+        <div data-testid="thread-messages">
+          {mockChatMessages.flatMap((message) =>
+            message.parts
+              .filter((part) => part.type === "text" && part.text)
+              .map((part, index) => (
+                <div key={`${message.id}-${index}`}>{part.text}</div>
+              ))
+          )}
+        </div>
+      ),
     },
   }
 })
@@ -88,6 +104,7 @@ vi.mock("sonner", () => ({
 describe("ChatPanel app flow", () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockChatMessages = []
 
     useIDEStore.setState({
       bootStatus: "ready",
@@ -96,14 +113,18 @@ describe("ChatPanel app flow", () => {
       setAutoFixEnabled: (enabled: boolean) =>
         useIDEStore.setState({ autoFixEnabled: enabled }),
       setIsAIGenerating: vi.fn(),
+      handleWorkflowComplete: vi.fn(),
     })
 
-    vi.mocked(useChat).mockReturnValue({
-      messages: [],
-      sendMessage: vi.fn(),
-      setMessages: vi.fn(),
-      status: "ready",
-    } as never)
+    vi.mocked(useChat).mockImplementation(
+      () =>
+        ({
+          messages: mockChatMessages,
+          sendMessage: vi.fn(),
+          setMessages: vi.fn(),
+          status: "ready",
+        }) as never
+    )
 
     vi.mocked(useWorkflowStream).mockReturnValue({
       events: [],
@@ -134,13 +155,37 @@ describe("ChatPanel app flow", () => {
       />
     )
 
-    await expect.element(page.getByText("Workflow complete")).toBeVisible()
     await expect
       .element(page.getByText("Task 1/2: Build app shell"))
       .toBeVisible()
     await expect
       .element(page.getByText("Stream error: socket dropped"))
       .toBeVisible()
+  })
+
+  it("shows workflow completion indicator when stream is complete", async () => {
+    vi.mocked(useWorkflowStream).mockReturnValue({
+      events: [
+        {
+          type: "progress",
+          node: "verifier",
+          level: "success",
+          message: "Done",
+        },
+      ],
+      isComplete: true,
+      error: null,
+    })
+
+    render(
+      <ChatPanel
+        projectId="project_1"
+        sessionId="session_1"
+        initialMessages={[]}
+      />
+    )
+
+    await expect.element(page.getByText("Workflow complete")).toBeVisible()
   })
 
   it("auto-fix sends a prompt when terminal errors appear", async () => {
@@ -177,5 +222,55 @@ describe("ChatPanel app flow", () => {
       })
     )
     expect(toast.info).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not auto-send a fix prompt when auto-fix is disabled", async () => {
+    const sendMessage = vi.fn()
+
+    useIDEStore.setState({
+      terminalOutput: "Error: compile failed in src/App.tsx",
+      autoFixEnabled: false,
+    })
+
+    vi.mocked(useChat).mockReturnValue({
+      messages: mockChatMessages,
+      sendMessage,
+      setMessages: vi.fn(),
+      status: "ready",
+    } as never)
+
+    render(
+      <ChatPanel
+        projectId="project_1"
+        sessionId="session_1"
+        initialMessages={[]}
+      />
+    )
+
+    await vi.waitFor(() => {
+      expect(toast.error).toHaveBeenCalledTimes(1)
+    })
+    expect(sendMessage).not.toHaveBeenCalled()
+  })
+
+  it("renders initialMessages text in the thread", async () => {
+    const initialMessages = [
+      {
+        id: "m1",
+        role: "user" as const,
+        parts: [{ type: "text", text: "Please build a navbar" }],
+      },
+    ]
+    mockChatMessages = initialMessages
+
+    render(
+      <ChatPanel
+        projectId="project_1"
+        sessionId="session_1"
+        initialMessages={initialMessages as never}
+      />
+    )
+
+    await expect.element(page.getByText("Please build a navbar")).toBeVisible()
   })
 })

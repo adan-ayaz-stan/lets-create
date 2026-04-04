@@ -114,4 +114,59 @@ describe("getWorkflowStatus", () => {
     expect(status?.error).toBe("Compilation failed")
     expect(status?.currentNode).toBeNull()
   })
+
+  // [U17] executing maps to running
+  it("maps 'executing' run status to 'running'", async () => {
+    vi.mocked(getLatestAgentRunForSession).mockResolvedValue({
+      id: "run_exec",
+      project_id: "proj_1",
+      chat_session_id: "sess_1",
+      status: "executing",
+      error_summary: null,
+      created_at: "2026-04-04T10:00:00.000Z",
+      updated_at: "2026-04-04T10:00:30.000Z",
+    } as never)
+
+    vi.mocked(getAgentTasks).mockResolvedValue([] as never)
+    vi.mocked(getFullProgressLog).mockResolvedValue([] as never)
+
+    const status = await getWorkflowStatus({
+      projectId: "proj_1",
+      sessionId: "sess_1",
+    })
+
+    expect(status?.status).toBe("running")
+  })
+
+  // [U18] completed maps to done for tasks
+  it("maps 'completed' task status to 'done'", async () => {
+    vi.mocked(getLatestAgentRunForSession).mockResolvedValue({
+      id: "run_comp",
+      project_id: "proj_1",
+      chat_session_id: "sess_1",
+      status: "completed",
+      error_summary: null,
+      created_at: "2026-04-04T10:00:00.000Z",
+      updated_at: "2026-04-04T10:00:30.000Z",
+    } as never)
+
+    vi.mocked(getAgentTasks).mockResolvedValue([
+      {
+        id: "task_comp",
+        description: "Completed task",
+        status: "completed",
+        started_at: "2026-04-04T10:00:05.000Z",
+      },
+    ] as never)
+    
+    vi.mocked(getFullProgressLog).mockResolvedValue([] as never)
+
+    const status = await getWorkflowStatus({
+      projectId: "proj_1",
+      sessionId: "sess_1",
+    })
+
+    const completedTask = status?.tasks.find((t) => t.id === "task_comp")
+    expect(completedTask?.status).toBe("done")
+  })
 })

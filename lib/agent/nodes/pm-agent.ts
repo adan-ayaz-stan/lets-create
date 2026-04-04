@@ -7,9 +7,64 @@ import { generateObject } from "ai"
 import { z } from "zod"
 import { AgentState, TaskSchema } from "../state"
 
+function summarizeRecentFailures(state: typeof AgentState.State): string {
+  const latestBuild = state.buildResults[state.buildResults.length - 1]
+  if (!latestBuild || latestBuild.success) {
+    return "None"
+  }
+
+  const lines = latestBuild.errors.slice(0, 8).map((error) => {
+    const location = error.line ? `${error.file}:${error.line}` : error.file
+    return `- ${location} ${error.message}`
+  })
+
+  return lines.length > 0 ? lines.join("\n") : "None"
+}
+
+function computeExecutionLayers(
+  tasks: Array<{ id: string; dependsOn: string[] }>
+) {
+  const taskById = new Map(tasks.map((task) => [task.id, task]))
+  const layerById = new Map<string, number>()
+  const visiting = new Set<string>()
+
+  const getLayer = (taskId: string): number => {
+    const cached = layerById.get(taskId)
+    if (cached !== undefined) {
+      return cached
+    }
+
+    const task = taskById.get(taskId)
+    if (!task) {
+      return 0
+    }
+
+    if (visiting.has(taskId)) {
+      // Defensive fallback for malformed cyclic plans.
+      return 0
+    }
+
+    visiting.add(taskId)
+    const dependencyDepth = task.dependsOn.reduce((maxDepth, depId) => {
+      return Math.max(maxDepth, getLayer(depId) + 1)
+    }, 0)
+    visiting.delete(taskId)
+
+    layerById.set(taskId, dependencyDepth)
+    return dependencyDepth
+  }
+
+  for (const task of tasks) {
+    getLayer(task.id)
+  }
+
+  return layerById
+}
+
 export async function pmAgentNode(state: typeof AgentState.State) {
   const { userPrompt, vfsSnapshot, agentRunId } = state
   const availableFiles = Object.keys(vfsSnapshot).join(", ")
+  const recentFailures = summarizeRecentFailures(state)
   const retryLog: string[] = []
 
   const { object } = await withExponentialBackoff(
@@ -24,6 +79,9 @@ export async function pmAgentNode(state: typeof AgentState.State) {
     3. Dependencies: Use 'dependsOn' to ensure parents wait for children.
     4. Task Descriptions: Write descriptions for non-technical watchers. Use present-tense action statements like "Building the hero section component", "Adding pricing table styles", "Connecting the contact form to the API".
     5. File Paths: Always use relative paths starting with src/ or components/ (no leading slash). Examples: "src/components/Hero.tsx", "lib/utils.ts".
+
+    Recent failures to avoid repeating:
+    ${recentFailures}
 
     Workspace files: ${availableFiles || "Empty Project"}`,
         prompt: userPrompt,
@@ -47,18 +105,18 @@ export async function pmAgentNode(state: typeof AgentState.State) {
   )
 
   const taskDbIds: Record<string, string> = {}
+  const executionLayers = computeExecutionLayers(object.tasks)
 
   if (agentRunId && object.tasks.length > 0) {
     const createdTasks = await createAgentTasks(
-      object.tasks.map((task, index) => ({
+      object.tasks.map((task) => ({
         agentRunId,
         description: task.description,
         targetFile: task.fileToCreate,
         filesToRead: task.filesToRead,
-        // Graph task ids are not guaranteed UUID format, so store no direct db dependencies here.
-        dependsOn: [],
+        dependsOn: task.dependsOn,
         blockTemplate: task.blockTemplate,
-        executionLayer: index,
+        executionLayer: executionLayers.get(task.id) ?? 0,
       }))
     )
 

@@ -1,5 +1,6 @@
 // lib/agent/nodes/import-resolver.ts
 import { appConfig } from "@/config/app.config"
+import { normalizeAndValidateVfsPath } from "@/lib/agent/path-safety"
 import { withExponentialBackoff } from "@/lib/agent/retry-utils"
 import { getModel } from "@/lib/ai"
 import { applyAIPatch } from "@/lib/patch-utils"
@@ -7,9 +8,16 @@ import { generateText, tool } from "ai"
 import { z } from "zod"
 import { AgentState } from "../state"
 
-function extractMissingImportSpecifiers(errors: Array<{ message: string }>) {
+function extractMissingImportSpecifiers(
+  errors: Array<{ message: string; importSpecifier?: string }>
+) {
   const specifiers = new Set<string>()
   for (const error of errors) {
+    if (error.importSpecifier) {
+      specifiers.add(error.importSpecifier)
+      continue
+    }
+
     const match = error.message.match(/'([^']+)'/)
     if (match?.[1]) {
       specifiers.add(match[1])
@@ -81,9 +89,10 @@ Rules:
                 content: z.string(),
               }),
               execute: async ({ path, content }) => {
-                nextSnapshot[path] = content
-                toolActions.push(`createFile:${path}`)
-                return { success: true, path }
+                const safePath = normalizeAndValidateVfsPath(path)
+                nextSnapshot[safePath] = content
+                toolActions.push(`createFile:${safePath}`)
+                return { success: true, path: safePath }
               },
             }),
             patchFile: tool({
@@ -93,19 +102,20 @@ Rules:
                 unidiffPatch: z.string(),
               }),
               execute: async ({ path, unidiffPatch }) => {
-                const originalContent = nextSnapshot[path]
+                const safePath = normalizeAndValidateVfsPath(path)
+                const originalContent = nextSnapshot[safePath]
                 if (typeof originalContent !== "string") {
-                  throw new Error(`Cannot patch missing file: ${path}`)
+                  throw new Error(`Cannot patch missing file: ${safePath}`)
                 }
 
                 const patchedContent = applyAIPatch(
                   originalContent,
                   unidiffPatch
                 )
-                nextSnapshot[path] = patchedContent
-                toolActions.push(`patchFile:${path}`)
+                nextSnapshot[safePath] = patchedContent
+                toolActions.push(`patchFile:${safePath}`)
 
-                return { success: true, path }
+                return { success: true, path: safePath }
               },
             }),
           },

@@ -17,11 +17,13 @@ export async function dispatcherNode(state: typeof AgentState.State) {
     }
   }
 
-  const completedCount = Object.values(completedTasks).filter(
+  const doneCount = Object.values(completedTasks).filter(
     (t) => t.status === "done"
   ).length
   const totalCount = tasks.length
-  const taskNumber = completedCount + 1
+  // taskNumber is the 1-based position of the *next* task to execute.
+  // We clamp to totalCount to ensure it never exceeds the reported total.
+  const taskNumber = Math.min(doneCount + 1, totalCount)
 
   return {
     currentTaskId: nextTask.id,

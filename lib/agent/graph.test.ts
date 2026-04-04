@@ -176,4 +176,152 @@ describe("workflowGraph", () => {
       "fixing"
     )
   })
+
+  // [U12] verifier fails twice non-import -> END
+  // [U13] fixAttempts >= 3 routes to END
+  it("routes to END when fixAttempts >= 3 (verifier fails twice with non-import)", async () => {
+    vi.mocked(pmAgentNode).mockResolvedValue({
+      tasks: [],
+      taskDbIds: {},
+      progressLog: [],
+    } as never)
+
+    vi.mocked(dispatcherNode).mockResolvedValue({
+      currentTaskId: null,
+      progressLog: [],
+    } as never)
+
+    // First attempt yields failure (attempt 1)
+    vi.mocked(verifierNode)
+      .mockResolvedValueOnce({
+        fixAttempts: 1,
+        buildResults: [
+          {
+            success: false,
+            errors: [{ file: "x.ts", message: "fail", code: "err" }],
+            attempt: 1,
+          },
+        ],
+        progressLog: [],
+      } as never)
+      // Second attempt yields failure (attempt 2)
+      .mockResolvedValueOnce({
+        fixAttempts: 2,
+        buildResults: [
+          {
+            success: false,
+            errors: [{ file: "x.ts", message: "fail", code: "err" }],
+            attempt: 2,
+          },
+        ],
+        progressLog: [],
+      } as never)
+      // Third attempt yields failure (attempt 3) -> routes to END
+      .mockResolvedValueOnce({
+        fixAttempts: 3,
+        buildResults: [
+          {
+            success: false,
+            errors: [{ file: "x.ts", message: "fail", code: "err" }],
+            attempt: 3,
+          },
+        ],
+        progressLog: [],
+      } as never)
+
+    const result = await workflowGraph.invoke(
+      createMockState({
+        agentRunId: "run_u12",
+        // Note: graph starts with fixAttempts: 0 by default in AgentState
+      })
+    )
+
+    // Should stop after 3 failed verifier attempts (which means it retried twice)
+    expect(vi.mocked(verifierNode)).toHaveBeenCalledTimes(3)
+    expect(result.fixAttempts).toBe(3)
+    expect(result.buildResults.at(-1)?.success).toBe(false)
+  })
+
+  // [U14] taskDbIds map persists across nodes
+  it("uses persisted taskDbIds for downstream task status updates", async () => {
+    vi.mocked(pmAgentNode).mockResolvedValue({
+      tasks: [
+        {
+          id: "t1",
+          status: "pending",
+          description: "test",
+          fileToCreate: "src/t1.ts",
+          filesToRead: [],
+          dependsOn: [],
+        },
+      ],
+      taskDbIds: { t1: "db_t1_persists" },
+      progressLog: [],
+    } as never)
+
+    vi.mocked(dispatcherNode)
+      .mockResolvedValueOnce({
+        currentTaskId: "t1",
+        progressLog: [],
+      } as never)
+      .mockResolvedValueOnce({
+        currentTaskId: null,
+        progressLog: [],
+      } as never)
+
+    vi.mocked(coderAgentNode).mockResolvedValue({
+      tasks: [
+        {
+          id: "t1",
+          status: "done",
+          description: "test",
+          fileToCreate: "src/t1.ts",
+          filesToRead: [],
+          dependsOn: [],
+          output: "ok",
+        },
+      ],
+      completedTasks: {
+        t1: {
+          id: "t1",
+          status: "done",
+          description: "test",
+          fileToCreate: "src/t1.ts",
+          filesToRead: [],
+          dependsOn: [],
+          output: "ok",
+        },
+      },
+      vfsSnapshot: {
+        "src/t1.ts": "export const t1 = true",
+      },
+      progressLog: [],
+    } as never)
+
+    vi.mocked(verifierNode).mockResolvedValue({
+      buildResults: [{ success: true, errors: [], attempt: 1 }],
+      progressLog: [],
+    } as never)
+
+    const result = await workflowGraph.invoke(
+      createMockState({
+        agentRunId: "run_u14",
+        tasks: [],
+      })
+    )
+
+    expect(result.taskDbIds).toEqual({ t1: "db_t1_persists" })
+    expect(updateAgentTaskStatus).toHaveBeenCalledWith(
+      "db_t1_persists",
+      "in_progress"
+    )
+    expect(updateAgentTaskStatus).toHaveBeenCalledWith(
+      "db_t1_persists",
+      "done",
+      {
+        outputSummary: "ok",
+        errorDetail: undefined,
+      }
+    )
+  })
 })

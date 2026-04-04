@@ -61,12 +61,14 @@ describe("pmAgentNode", () => {
         agentRunId: "run_1",
         description: "Building the hero section component",
         targetFile: "components/Hero.tsx",
+        dependsOn: [],
         executionLayer: 0,
       }),
       expect.objectContaining({
         agentRunId: "run_1",
         description: "Adding the pricing table styles",
         targetFile: "components/Pricing.tsx",
+        dependsOn: ["task_1"],
         executionLayer: 1,
       }),
     ])
@@ -92,5 +94,100 @@ describe("pmAgentNode", () => {
     expect(createAgentTasks).not.toHaveBeenCalled()
     expect(result.taskDbIds).toEqual({})
     expect(result.tasks.map((t) => t.id)).toEqual(["task_1", "task_2"])
+  })
+
+  // [U7] - 3-level deep dependency chain layered correctly
+  it("calculates executionLayer by dependency depth (not array index)", async () => {
+    vi.mocked(generateObject).mockResolvedValueOnce({
+      object: {
+        tasks: [
+          // Intentionally out of order to prove layers come from graph depth.
+          {
+            id: "t3",
+            description: "L2",
+            fileToCreate: "3.ts",
+            filesToRead: [],
+            dependsOn: ["t2"],
+            status: "pending",
+          },
+          {
+            id: "t1",
+            description: "L0",
+            fileToCreate: "1.ts",
+            filesToRead: [],
+            dependsOn: [],
+            status: "pending",
+          },
+          {
+            id: "t2",
+            description: "L1",
+            fileToCreate: "2.ts",
+            filesToRead: [],
+            dependsOn: ["t1"],
+            status: "pending",
+          },
+        ],
+      },
+    } as never)
+
+    vi.mocked(createAgentTasks).mockResolvedValue([
+      { id: "db1" },
+      { id: "db2" },
+      { id: "db3" },
+    ] as never)
+
+    const initialState = createMockState({ agentRunId: "run_1" })
+    await pmAgentNode(initialState)
+
+    expect(createAgentTasks).toHaveBeenCalledWith([
+      expect.objectContaining({ targetFile: "3.ts", executionLayer: 2 }),
+      expect.objectContaining({ targetFile: "1.ts", executionLayer: 0 }),
+      expect.objectContaining({ targetFile: "2.ts", executionLayer: 1 }),
+    ])
+  })
+
+  // [U8] - empty task list skips createAgentTasks
+  it("handles an empty task list gracefully", async () => {
+    vi.mocked(generateObject).mockResolvedValueOnce({
+      object: { tasks: [] },
+    } as never)
+
+    const initialState = createMockState({ agentRunId: "run_1" })
+    const result = await pmAgentNode(initialState)
+
+    expect(createAgentTasks).not.toHaveBeenCalled()
+    expect(result.tasks).toEqual([])
+    expect(result.taskDbIds).toEqual({})
+    expect(result.progressLog[0]).toContain("Created 0 task(s)")
+  })
+
+  it("includes recent verifier failures in the planner system prompt", async () => {
+    const initialState = createMockState({
+      agentRunId: null,
+      buildResults: [
+        {
+          success: false,
+          attempt: 2,
+          errors: [
+            {
+              file: "src/App.tsx",
+              line: 3,
+              message: "Cannot resolve import './Button'",
+              code: "unresolved-import",
+            },
+          ],
+        },
+      ],
+    })
+
+    await pmAgentNode(initialState)
+
+    expect(generateObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        system: expect.stringContaining(
+          "src/App.tsx:3 Cannot resolve import './Button'"
+        ),
+      })
+    )
   })
 })

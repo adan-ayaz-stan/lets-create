@@ -84,7 +84,7 @@ function resolveImportCandidates(
   if (specifier.startsWith("./") || specifier.startsWith("../")) {
     basePath = joinPath(dirname(fromFile), specifier)
   } else if (specifier.startsWith("@/")) {
-    basePath = normalizePath(specifier.slice(2))
+    basePath = joinPath("src", specifier.slice(2))
   } else if (specifier.startsWith("/")) {
     basePath = normalizePath(specifier.slice(1))
   }
@@ -171,6 +171,7 @@ function verifyImports(
             line: specifier.line,
             message: `Cannot resolve import '${specifier.value}'. Use a relative path or create the target file.`,
             code: "unresolved-import",
+            importSpecifier: specifier.value,
           },
         ]
       }
@@ -186,6 +187,7 @@ function verifyImports(
         line: specifier.line,
         message: `Cannot resolve local import '${specifier.value}'. Checked: ${candidates.slice(0, 4).join(", ")}${candidates.length > 4 ? ", ..." : ""}`,
         code: "unresolved-import",
+        importSpecifier: specifier.value,
       },
     ]
   })
@@ -196,7 +198,7 @@ export async function verifierNode(state: typeof AgentState.State) {
 
   if (failedTask) {
     return {
-      fixAttempts: 1,
+      fixAttempts: state.fixAttempts + 1,
       buildResults: [
         {
           success: false,
@@ -220,7 +222,7 @@ export async function verifierNode(state: typeof AgentState.State) {
 
   if (unfinishedTasks.length > 0) {
     return {
-      fixAttempts: 1,
+      fixAttempts: state.fixAttempts + 1,
       buildResults: [
         {
           success: false,
@@ -248,7 +250,7 @@ export async function verifierNode(state: typeof AgentState.State) {
 
   if (diagnostics.length > 0) {
     return {
-      fixAttempts: 1,
+      fixAttempts: state.fixAttempts + 1,
       buildResults: [
         {
           success: false,
