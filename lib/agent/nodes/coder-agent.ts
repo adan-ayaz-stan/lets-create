@@ -3,6 +3,7 @@ import { appConfig } from "@/config/app.config"
 import { withExponentialBackoff } from "@/lib/agent/retry-utils"
 import { getModel } from "@/lib/ai"
 import { applyAIPatch } from "@/lib/patch-utils"
+import { FRONTEND_ENGINEER_PROMPT } from "@/lib/prompts"
 import { generateText, tool } from "ai"
 import { z } from "zod"
 import { AgentState } from "../state"
@@ -33,7 +34,9 @@ export async function coderAgentNode(state: typeof AgentState.State) {
         generateText({
           model: getModel(appConfig.ai.defaultModel),
           maxRetries: 0,
-          system: `You are an elite Frontend Engineer. Execute the following task:
+          system: `${FRONTEND_ENGINEER_PROMPT}
+
+Execute the following task:
 TASK: ${task.description}
 TARGET FILE: ${task.fileToCreate}
 
