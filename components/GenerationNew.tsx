@@ -14,12 +14,15 @@ import CodeEditor from "@/components/app/generation/CodeEditor"
 import FileExplorer from "@/components/app/generation/FileExplorer"
 import PreviewWindow from "@/components/app/generation/PreviewWindow"
 import TerminalPanel from "@/components/app/generation/TerminalPanel"
+import { resolveProjectRuntimeConfig } from "@/lib/project-templates/runtime"
+import { type ProjectTemplateRuntimeConfig } from "@/lib/project-templates/types"
 import { useIDEStore } from "@/store/useIDEStore"
 import { UIMessage } from "@ai-sdk/react"
 import { ArrowLeft02Icon, SourceCodeIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 import Link from "next/link"
+import { useMemo } from "react"
 
 interface GenerationNewProps {
   projectId: string
@@ -28,6 +31,7 @@ interface GenerationNewProps {
   initialFiles: Record<string, string>
   model?: string
   autoSubmit?: boolean
+  templateRuntimeConfig?: ProjectTemplateRuntimeConfig
 }
 
 export default function GenerationNew({
@@ -37,8 +41,13 @@ export default function GenerationNew({
   initialMessages,
   model,
   autoSubmit,
+  templateRuntimeConfig,
 }: GenerationNewProps) {
   const [activeLeftTab, setActiveLeftTab] = useState("chat")
+  const runtimeConfig = useMemo(
+    () => resolveProjectRuntimeConfig(initialFiles, templateRuntimeConfig),
+    [initialFiles, templateRuntimeConfig]
+  )
 
   const activeWorkspaceTab = useIDEStore((state) => state.activeWorkspaceTab)
   const setActiveWorkspaceTab = useIDEStore(
@@ -50,7 +59,7 @@ export default function GenerationNew({
   useEffect(() => {
     const initIDE = async () => {
       await bootContainer()
-      await loadProject(projectId, initialFiles)
+      await loadProject(projectId, initialFiles, runtimeConfig)
     }
     void initIDE().catch((error) => {
       console.error("Failed to initialize IDE", error)

@@ -8,6 +8,7 @@ import {
   getProject,
   getProjects,
 } from "@/lib/db/queries"
+import { isProjectTemplateId } from "@/lib/project-templates/registry"
 import { createClient } from "@/lib/server"
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
@@ -20,7 +21,10 @@ export const metadata: Metadata = {
 
 export default async function HomePage() {
   const supabase = await createClient()
-  const { data: { user }, error } = await supabase.auth.getUser()
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser()
 
   if (error || !user) {
     redirect("/auth/login")
@@ -28,16 +32,21 @@ export default async function HomePage() {
 
   const userId = user.id
   const userEmail = user.email ?? ""
-  
+
   // No need for Promise.all anymore since we already have the user data
   const projects = await getProjects(userId)
 
-  async function initiateGeneration(input: { prompt: string }) {
+  async function initiateGeneration(input: {
+    prompt: string
+    templateId?: string
+  }) {
     "use server"
 
     const supabase = await createClient()
-    const { data: { user: actionUser } } = await supabase.auth.getUser()
-    
+    const {
+      data: { user: actionUser },
+    } = await supabase.auth.getUser()
+
     if (!actionUser?.id) {
       throw new Error("Unauthorized")
     }
@@ -48,6 +57,12 @@ export default async function HomePage() {
       throw new Error("Prompt is required")
     }
 
+    const templateId =
+      typeof input.templateId === "string" &&
+      isProjectTemplateId(input.templateId)
+        ? input.templateId
+        : undefined
+
     const projectName = trimmedPrompt.slice(0, 60) || "Untitled Project"
     const project = await createProject(actionUser.id, projectName, "")
     const session = await createChatSession(project.id, projectName)
@@ -57,6 +72,7 @@ export default async function HomePage() {
       projectId: project.id,
       sessionId: session.id,
       projectName: project.name,
+      templateId,
     }
   }
 
@@ -64,7 +80,9 @@ export default async function HomePage() {
     "use server"
 
     const supabase = await createClient()
-    const { data: { user: actionUser } } = await supabase.auth.getUser()
+    const {
+      data: { user: actionUser },
+    } = await supabase.auth.getUser()
 
     if (!actionUser?.id) {
       throw new Error("Unauthorized")

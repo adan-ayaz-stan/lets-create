@@ -19,10 +19,18 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { motion } from "motion/react"
 import { KeyboardEvent, useEffect, useRef, useState } from "react"
 
+type TemplateOption = {
+  id: string
+  name: string
+  description?: string
+}
+
 interface HeroInputProps {
   value: string
   onChange: (value: string) => void
-  onSubmit: (model: string) => void
+  onSubmit: (model: string, templateId: string) => void
+  templateOptions?: TemplateOption[]
+  defaultTemplateId?: string
   placeholder?: string
   className?: string
   disabled?: boolean
@@ -32,12 +40,24 @@ export default function HeroInput({
   value,
   onChange,
   onSubmit,
+  templateOptions = [],
+  defaultTemplateId,
   placeholder = "Describe what you want to build...",
   className = "",
   disabled = false,
 }: HeroInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const [selectedModel, setSelectedModel] = useState(appConfig.ai.defaultModel)
+  const resolvedTemplateOptions =
+    templateOptions.length > 0
+      ? templateOptions
+      : [{ id: "react-vite", name: "React + Vite" }]
+  const fallbackTemplateId =
+    (defaultTemplateId &&
+    resolvedTemplateOptions.some((option) => option.id === defaultTemplateId)
+      ? defaultTemplateId
+      : resolvedTemplateOptions[0]?.id) || "react-vite"
+  const [selectedTemplate, setSelectedTemplate] = useState(fallbackTemplateId)
   const [isFocused, setIsFocused] = useState(false)
 
   useEffect(() => {
@@ -47,10 +67,18 @@ export default function HeroInput({
     }
   }, [value])
 
+  useEffect(() => {
+    if (
+      !resolvedTemplateOptions.some((option) => option.id === selectedTemplate)
+    ) {
+      setSelectedTemplate(fallbackTemplateId)
+    }
+  }, [resolvedTemplateOptions, selectedTemplate, fallbackTemplateId])
+
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault()
-      if (value.trim() && !disabled) onSubmit(selectedModel)
+      if (value.trim() && !disabled) onSubmit(selectedModel, selectedTemplate)
     }
   }
 
@@ -120,7 +148,7 @@ export default function HeroInput({
 
         {/* Toolbar row */}
         <div className="sticky right-0 bottom-0 flex items-center justify-between p-2 px-3">
-          {/* Model selector */}
+          {/* Model and starter selectors */}
           <div className="flex items-center gap-2 px-1">
             <span
               className="hidden text-[10px] text-muted-foreground uppercase sm:inline"
@@ -168,12 +196,59 @@ export default function HeroInput({
                 ))}
               </SelectContent>
             </Select>
+
+            <span
+              className="hidden text-[10px] text-muted-foreground uppercase lg:inline"
+              style={{
+                fontFamily: "'DM Mono', monospace",
+                letterSpacing: "0.18em",
+              }}
+            >
+              Starter
+            </span>
+            <Select
+              value={selectedTemplate}
+              onValueChange={setSelectedTemplate}
+              disabled={disabled}
+            >
+              <SelectTrigger
+                className="h-8 w-44 border text-xs focus:ring-0 focus:ring-offset-0"
+                style={{
+                  background: "var(--muted)",
+                  borderColor: "var(--border)",
+                  color: "var(--foreground)",
+                  fontFamily: "'DM Mono', monospace",
+                }}
+              >
+                <SelectValue placeholder="Select a starter" />
+              </SelectTrigger>
+              <SelectContent
+                style={{
+                  background: "var(--background)",
+                  border: "1px solid var(--border)",
+                }}
+              >
+                {resolvedTemplateOptions.map((option) => (
+                  <SelectItem
+                    key={option.id}
+                    value={option.id}
+                    className="text-xs"
+                    style={{
+                      color: "var(--foreground)",
+                      fontFamily: "'DM Mono', monospace",
+                    }}
+                  >
+                    {option.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           {/* Submit button */}
           <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
             <Button
-              onClick={() => onSubmit(selectedModel)}
+              onClick={() => onSubmit(selectedModel, selectedTemplate)}
               disabled={!value.trim() || disabled}
               size="sm"
               className="gap-2 border text-xs font-semibold"

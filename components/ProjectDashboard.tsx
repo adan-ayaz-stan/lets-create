@@ -1,6 +1,10 @@
 // components/ProjectDashboard.tsx
 "use client"
 
+import {
+  DEFAULT_PROJECT_TEMPLATE_ID,
+  getProjectTemplateOptions,
+} from "@/lib/project-templates/registry"
 import { Project } from "@/lib/types"
 import {
   ArrowRight01Icon,
@@ -22,6 +26,7 @@ interface ProjectDashboardProps {
   userEmail: string
   onInitiateGeneration: (input: {
     prompt: string
+    templateId: string
   }) => Promise<{ projectId: string }>
   onDeleteProject: (projectId: string) => Promise<void>
 }
@@ -233,17 +238,25 @@ export default function ProjectDashboard({
   const [prompt, setPrompt] = useState("")
   const [isGenerating, setIsGenerating] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const templateOptions = getProjectTemplateOptions()
 
-  const handleGenerateSubmit = async (model: string) => {
+  const handleGenerateSubmit = async (model: string, templateId: string) => {
     if (!prompt.trim() || isGenerating) return
     setIsGenerating(true)
     try {
       const { projectId } = await onInitiateGeneration({
         prompt: prompt.trim(),
+        templateId,
       })
-      router.push(
-        `/generation?project=${projectId}&model=${encodeURIComponent(model)}&autoSubmit=true`
-      )
+
+      const params = new URLSearchParams({
+        project: projectId,
+        model,
+        autoSubmit: "true",
+        template: templateId,
+      })
+
+      router.push(`/generation?${params.toString()}`)
     } catch (err) {
       alert("Error: " + String(err))
       setIsGenerating(false)
@@ -311,6 +324,8 @@ export default function ProjectDashboard({
               value={prompt}
               onChange={setPrompt}
               onSubmit={handleGenerateSubmit}
+              templateOptions={templateOptions}
+              defaultTemplateId={DEFAULT_PROJECT_TEMPLATE_ID}
               placeholder='e.g. "A portfolio with a dark theme, project grid, and contact form"'
               disabled={isGenerating}
             />

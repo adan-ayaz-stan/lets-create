@@ -1,5 +1,9 @@
 // store/useIDEStore.ts
 import { applyAIPatch } from "@/lib/patch-utils" // Assuming you created this from earlier
+import {
+  DEFAULT_PROJECT_RUNTIME_CONFIG,
+  type ProjectTemplateRuntimeConfig,
+} from "@/lib/project-templates/types"
 import { WebContainer, WebContainerProcess } from "@webcontainer/api"
 import { create } from "zustand"
 
@@ -22,6 +26,7 @@ interface IDEStore {
   previewRefreshVersion: number
   isAIGenerating: boolean
   terminalOutput: string
+  projectRuntimeConfig: ProjectTemplateRuntimeConfig
 
   // 2. VFS & Editor State
   activeProjectId: string | null
@@ -33,7 +38,8 @@ interface IDEStore {
   bootContainer: () => Promise<void>
   loadProject: (
     projectId: string,
-    initialFiles: Record<string, string>
+    initialFiles: Record<string, string>,
+    runtimeConfig?: ProjectTemplateRuntimeConfig
   ) => Promise<void>
   appendTerminal: (text: string) => void
   setIsAIGenerating: (isGenerating: boolean) => void
@@ -90,6 +96,25 @@ function isIsolationError(message: string): boolean {
 
 function normalizeCommand(command: string, args: string[]): string {
   return [command, ...args].join(" ").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+function cloneRuntimeConfig(
+  runtimeConfig: ProjectTemplateRuntimeConfig
+): ProjectTemplateRuntimeConfig {
+  return {
+    install: {
+      command: runtimeConfig.install.command,
+      args: [...runtimeConfig.install.args],
+    },
+    dev: {
+      command: runtimeConfig.dev.command,
+      args: [...runtimeConfig.dev.args],
+    },
+  }
+}
+
+function formatCommand(command: string, args: string[]): string {
+  return [command, ...args].join(" ").trim()
 }
 
 function hasTailwindSetup(vfs: Record<string, FileSystemNode>): boolean {
@@ -155,6 +180,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
   previewRefreshVersion: 0,
   isAIGenerating: false,
   terminalOutput: "",
+  projectRuntimeConfig: cloneRuntimeConfig(DEFAULT_PROJECT_RUNTIME_CONFIG),
   activeProjectId: null,
   vfs: {},
   activeFilePath: null,
@@ -241,7 +267,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     }
   },
 
-  loadProject: async (projectId, initialFiles) => {
+  loadProject: async (projectId, initialFiles, runtimeConfig) => {
     const {
       wcInstance,
       devProcess,
@@ -251,6 +277,10 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       bootStatus,
     } = get()
     if (!wcInstance) throw new Error("WebContainer not booted")
+
+    const resolvedRuntimeConfig = cloneRuntimeConfig(
+      runtimeConfig || DEFAULT_PROJECT_RUNTIME_CONFIG
+    )
 
     // Only skip if we're ALREADY loading this exact project right now
     // (prevents double-firing from StrictMode), not across navigations
@@ -263,6 +293,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     set({
       isLoadingProject: true,
       activeProjectId: projectId,
+      projectRuntimeConfig: resolvedRuntimeConfig,
       previewUrl: null,
       vfs: {},
       activeFilePath: null,
@@ -282,15 +313,17 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       await createFile(path, content)
     }
 
-    appendTerminal("Resolving dependencies (npm install)...")
-    const installProcess = await wcInstance.spawn("npm", [
-      "install",
-      "--no-progress",
-    ])
+    appendTerminal(
+      `Resolving dependencies (${formatCommand(resolvedRuntimeConfig.install.command, resolvedRuntimeConfig.install.args)})...`
+    )
+    const installProcess = await wcInstance.spawn(
+      resolvedRuntimeConfig.install.command,
+      resolvedRuntimeConfig.install.args
+    )
     installProcess.output.pipeTo(new WritableStream({ write: appendTerminal }))
 
     if ((await installProcess.exit) !== 0) {
-      appendTerminal("Error during npm install.")
+      appendTerminal("Error during dependency installation.")
       set({
         bootStatus: "error",
         isLoadingProject: false,
@@ -299,8 +332,13 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       return
     }
 
-    appendTerminal("Starting dev server...")
-    const startProcess = await wcInstance.spawn("npm", ["run", "dev"])
+    appendTerminal(
+      `Starting dev server (${formatCommand(resolvedRuntimeConfig.dev.command, resolvedRuntimeConfig.dev.args)})...`
+    )
+    const startProcess = await wcInstance.spawn(
+      resolvedRuntimeConfig.dev.command,
+      resolvedRuntimeConfig.dev.args
+    )
 
     // 🟢 FINALLY! Set ready only when the dev server is spawned
     set({
@@ -506,7 +544,8 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
   },
 
   restartDevServer: async (reason) => {
-    const { wcInstance, devProcess, appendTerminal } = get()
+    const { wcInstance, devProcess, appendTerminal, projectRuntimeConfig } =
+      get()
 
     if (!wcInstance) {
       throw new Error("WebContainer not initialized")
@@ -535,7 +574,14 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
           await new Promise((resolve) => setTimeout(resolve, 200))
         }
 
-        const startProcess = await wcInstance.spawn("npm", ["run", "dev"])
+        appendTerminal(
+          `[WebContainer] Starting ${formatCommand(projectRuntimeConfig.dev.command, projectRuntimeConfig.dev.args)}...\n\r`
+        )
+
+        const startProcess = await wcInstance.spawn(
+          projectRuntimeConfig.dev.command,
+          projectRuntimeConfig.dev.args
+        )
 
         set({
           devProcess: startProcess,
