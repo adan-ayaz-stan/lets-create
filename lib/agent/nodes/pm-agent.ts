@@ -2,7 +2,7 @@
 import { appConfig } from "@/config/app.config"
 import { withExponentialBackoff } from "@/lib/agent/retry-utils"
 import { getModel } from "@/lib/ai"
-import { createAgentTasks } from "@/lib/db/queries"
+import { createAgentTasks, setAgentTaskDependencies } from "@/lib/db/queries"
 import { generateObject } from "ai"
 import { z } from "zod"
 import { AgentState, TaskSchema } from "../state"
@@ -114,7 +114,6 @@ export async function pmAgentNode(state: typeof AgentState.State) {
         description: task.description,
         targetFile: task.fileToCreate,
         filesToRead: task.filesToRead,
-        dependsOn: task.dependsOn,
         blockTemplate: task.blockTemplate,
         executionLayer: executionLayers.get(task.id) ?? 0,
       }))
@@ -126,6 +125,31 @@ export async function pmAgentNode(state: typeof AgentState.State) {
         taskDbIds[task.id] = created.id
       }
     })
+
+    const dependencyUpdates = object.tasks
+      .map((task) => {
+        const taskId = taskDbIds[task.id]
+        if (!taskId) return null
+
+        const dependsOnTaskIds = task.dependsOn
+          .map((dependencyId) => taskDbIds[dependencyId])
+          .filter((dependencyTaskId): dependencyTaskId is string =>
+            Boolean(dependencyTaskId)
+          )
+
+        return {
+          taskId,
+          dependsOnTaskIds,
+        }
+      })
+      .filter(
+        (
+          dependency
+        ): dependency is { taskId: string; dependsOnTaskIds: string[] } =>
+          Boolean(dependency)
+      )
+
+    await setAgentTaskDependencies(dependencyUpdates)
   }
 
   const progressMessages = [

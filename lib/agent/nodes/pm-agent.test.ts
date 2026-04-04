@@ -1,4 +1,4 @@
-import { createAgentTasks } from "@/lib/db/queries"
+import { createAgentTasks, setAgentTaskDependencies } from "@/lib/db/queries"
 import { generateObject } from "ai"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { createMockState } from "../test-utils"
@@ -10,6 +10,7 @@ vi.mock("ai", () => ({
 
 vi.mock("@/lib/db/queries", () => ({
   createAgentTasks: vi.fn(),
+  setAgentTaskDependencies: vi.fn(),
 }))
 
 describe("pmAgentNode", () => {
@@ -45,6 +46,7 @@ describe("pmAgentNode", () => {
       { id: "db_task_1" },
       { id: "db_task_2" },
     ] as never)
+    vi.mocked(setAgentTaskDependencies).mockResolvedValue(undefined)
   })
 
   it("creates DB tasks and maps graph IDs to DB IDs", async () => {
@@ -61,16 +63,24 @@ describe("pmAgentNode", () => {
         agentRunId: "run_1",
         description: "Building the hero section component",
         targetFile: "components/Hero.tsx",
-        dependsOn: [],
         executionLayer: 0,
       }),
       expect.objectContaining({
         agentRunId: "run_1",
         description: "Adding the pricing table styles",
         targetFile: "components/Pricing.tsx",
-        dependsOn: ["task_1"],
         executionLayer: 1,
       }),
+    ])
+    expect(setAgentTaskDependencies).toHaveBeenCalledWith([
+      {
+        taskId: "db_task_1",
+        dependsOnTaskIds: [],
+      },
+      {
+        taskId: "db_task_2",
+        dependsOnTaskIds: ["db_task_1"],
+      },
     ])
     expect(result.taskDbIds).toEqual({
       task_1: "db_task_1",
@@ -92,6 +102,7 @@ describe("pmAgentNode", () => {
     const result = await pmAgentNode(initialState)
 
     expect(createAgentTasks).not.toHaveBeenCalled()
+    expect(setAgentTaskDependencies).not.toHaveBeenCalled()
     expect(result.taskDbIds).toEqual({})
     expect(result.tasks.map((t) => t.id)).toEqual(["task_1", "task_2"])
   })
@@ -144,6 +155,7 @@ describe("pmAgentNode", () => {
       expect.objectContaining({ targetFile: "1.ts", executionLayer: 0 }),
       expect.objectContaining({ targetFile: "2.ts", executionLayer: 1 }),
     ])
+    expect(setAgentTaskDependencies).toHaveBeenCalled()
   })
 
   // [U8] - empty task list skips createAgentTasks
@@ -156,6 +168,7 @@ describe("pmAgentNode", () => {
     const result = await pmAgentNode(initialState)
 
     expect(createAgentTasks).not.toHaveBeenCalled()
+    expect(setAgentTaskDependencies).not.toHaveBeenCalled()
     expect(result.tasks).toEqual([])
     expect(result.taskDbIds).toEqual({})
     expect(result.progressLog[0]).toContain("Created 0 task(s)")

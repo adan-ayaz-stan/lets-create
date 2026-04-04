@@ -402,7 +402,6 @@ export async function createAgentTasks(
     description: string
     targetFile: string
     filesToRead?: string[]
-    dependsOn?: string[]
     blockTemplate?: string
     executionLayer?: number
   }>
@@ -413,13 +412,33 @@ export async function createAgentTasks(
     description: t.description,
     target_file: t.targetFile,
     files_to_read: t.filesToRead ?? [],
-    depends_on: t.dependsOn ?? [],
     block_template: t.blockTemplate ?? null,
     execution_layer: t.executionLayer ?? 0,
   }))
 
   const { data, error } = await db.from("lc_agent_tasks").insert(rows).select()
   return unwrap(data, error) as AgentTask[]
+}
+
+export async function setAgentTaskDependencies(
+  dependencies: Array<{
+    taskId: string
+    dependsOnTaskIds: string[]
+  }>
+): Promise<void> {
+  if (dependencies.length === 0) return
+
+  const db = await createClient()
+  await Promise.all(
+    dependencies.map(async ({ taskId, dependsOnTaskIds }) => {
+      const { error } = await db
+        .from("lc_agent_tasks")
+        .update({ depends_on: dependsOnTaskIds })
+        .eq("id", taskId)
+
+      if (error) throw new Error(error.message)
+    })
+  )
 }
 
 export async function getAgentTasks(runId: string): Promise<AgentTask[]> {
