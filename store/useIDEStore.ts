@@ -62,6 +62,12 @@ interface IDEStore {
     paths?: string[]
   ) => Promise<void>
 
+  // Workflow completion handler
+  handleWorkflowComplete: (
+    projectId: string,
+    changedFiles: string[]
+  ) => Promise<void>
+
   autoFixEnabled: boolean
   setAutoFixEnabled: (enabled: boolean) => void
 }
@@ -69,6 +75,9 @@ interface IDEStore {
 let isBooting = false
 let restartInFlight: Promise<void> | null = null
 const isolationReloadKey = "wc:isolation-reload-attempted"
+
+const RESTART_REQUIRED_FILE_PATTERN =
+  /(^|\/)(vite\.config\.(js|ts|mjs|cjs)|tailwind\.config\.(js|ts|mjs|cjs)|postcss\.config\.(js|ts|mjs|cjs)|package\.json)$/
 
 function isIsolationError(message: string): boolean {
   const normalized = message.toLowerCase()
@@ -646,5 +655,27 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
     if (exitCode !== 0) {
       throw new Error(`Command failed with exit code ${exitCode}`)
     }
+  },
+
+  handleWorkflowComplete: async (projectId, changedFiles) => {
+    const {
+      bumpPreviewRefreshVersion,
+      restartDevServer,
+      syncProjectFilesFromServer,
+    } = get()
+
+    // Sync changed files from server
+    await syncProjectFilesFromServer(projectId, changedFiles)
+
+    // Check if any changed file requires a dev server restart
+    const shouldRestart = changedFiles.some((path) =>
+      RESTART_REQUIRED_FILE_PATTERN.test(path)
+    )
+
+    if (shouldRestart) {
+      await restartDevServer("Config file changed by autonomous workflow")
+    }
+
+    bumpPreviewRefreshVersion()
   },
 }))

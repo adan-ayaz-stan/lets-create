@@ -129,12 +129,26 @@ function withLiveStatus(
           ? update.progressLog
           : []
 
+      const currentTaskIndex = taskView.currentTaskId
+        ? taskView.tasks.findIndex((task) => task.id === taskView.currentTaskId)
+        : -1
+      const currentTaskPosition =
+        currentTaskIndex >= 0 ? currentTaskIndex + 1 : null
+
+      const decorateMessage = (message: string) => {
+        if (!taskView.currentTaskDescription || !currentTaskPosition) {
+          return message
+        }
+
+        return `${message} (task ${currentTaskPosition}/${taskView.tasks.length}: ${taskView.currentTaskDescription})`
+      }
+
       for (const message of progressMessages) {
         await appendProgress({
           agentRunId: state.agentRunId,
           node: nodeName,
           level: "info",
-          message,
+          message: decorateMessage(message),
           metadata: {
             currentTaskId: taskView.currentTaskId,
             currentTaskDescription: taskView.currentTaskDescription,

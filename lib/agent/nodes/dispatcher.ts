@@ -13,12 +13,20 @@ export async function dispatcherNode(state: typeof AgentState.State) {
   if (!nextTask) {
     return {
       currentTaskId: null,
-      progressLog: ["All tasks dispatched."],
+      progressLog: ["All tasks have been dispatched and executed."],
     }
   }
 
+  const completedCount = Object.values(completedTasks).filter(
+    (t) => t.status === "done"
+  ).length
+  const totalCount = tasks.length
+  const taskNumber = completedCount + 1
+
   return {
     currentTaskId: nextTask.id,
-    progressLog: [`Dispatching task: ${nextTask.description}`],
+    progressLog: [
+      `Dispatching task ${taskNumber}/${totalCount}: ${nextTask.description}`,
+    ],
   }
 }

@@ -3,7 +3,7 @@ import { appConfig } from "@/config/app.config"
 import { withExponentialBackoff } from "@/lib/agent/retry-utils"
 import { getModel } from "@/lib/ai"
 import { applyAIPatch } from "@/lib/patch-utils"
-import { FRONTEND_ENGINEER_PROMPT } from "@/lib/prompts"
+import { CODER_AGENT_PROMPT } from "@/lib/prompts"
 import { generateText, tool } from "ai"
 import { z } from "zod"
 import { AgentState } from "../state"
@@ -34,7 +34,7 @@ export async function coderAgentNode(state: typeof AgentState.State) {
         generateText({
           model: getModel(appConfig.ai.defaultModel),
           maxRetries: 0,
-          system: `${FRONTEND_ENGINEER_PROMPT}
+          system: `${CODER_AGENT_PROMPT}
 
 Execute the following task:
 TASK: ${task.description}
@@ -109,10 +109,13 @@ Use tools to create or patch files. Output a brief summary of changes.`,
       ),
       progressLog: [
         ...retryLog,
-        `Completed task: ${task.description}`,
+        `Writing ${task.fileToCreate}...`,
+        `Finished ${task.fileToCreate}`,
         ...(toolActions.length > 0
-          ? [`Coder tool actions: ${toolActions.join(", ")}`]
-          : ["Coder completed with no file tool actions."]),
+          ? [
+              `Made ${toolActions.filter((a) => a.startsWith("createFile")).length} file creation(s) and ${toolActions.filter((a) => a.startsWith("patchFile")).length} modification(s)`,
+            ]
+          : []),
       ],
     }
   } catch (error) {
@@ -133,8 +136,8 @@ Use tools to create or patch files. Output a brief summary of changes.`,
         candidate.id === task.id ? failedTask : candidate
       ),
       progressLog: [
-        `Task failed: ${task.description}`,
-        `Coder error: ${errorMessage}`,
+        `Failed to write ${task.fileToCreate}`,
+        `Error: ${errorMessage}`,
       ],
     }
   }

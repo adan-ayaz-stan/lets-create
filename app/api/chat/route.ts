@@ -1,12 +1,17 @@
 // app/api/chat/route.ts
+import { after } from "next/server"
 import { appConfig } from "@/config/app.config"
-import { runAutonomousWorkflow } from "@/lib/agent/run-autonomous-workflow"
+import {
+  createWorkflowRun,
+  runAutonomousWorkflow,
+} from "@/lib/agent/run-autonomous-workflow"
 import { getModel } from "@/lib/ai"
 import {
   addMessage,
   getProject,
   getUserDailyMessageCount,
 } from "@/lib/db/queries"
+import { ORCHESTRATOR_SYSTEM_PROMPT } from "@/lib/prompts"
 import { createClient } from "@/lib/server"
 import { convertToModelMessages, streamText, tool } from "ai"
 import { z } from "zod"
@@ -20,9 +25,7 @@ export async function POST(req: Request) {
   const userId = user.id
 
   const body = await req.json()
-  const { messages, projectId, sessionId } = body
-  const executionMode = body.executionMode ?? "autonomous"
-  const model = body.config?.modelName || body.model
+  const { messages, projectId, sessionId, model: requestedModel } = body
 
   if (!projectId || !sessionId || !messages) {
     return new Response("Missing required fields", { status: 400 })
@@ -42,12 +45,11 @@ export async function POST(req: Request) {
     )
   }
 
-  // 1. Map Frontend UIMessage[] to Backend ModelMessage[]
+  // Map Frontend UIMessage[] to Backend ModelMessage[]
   const coreMessages = await convertToModelMessages(messages)
 
-  // 2. Safely Extract the last message for the Database
+  // Record the user message in the database (only once, here)
   const lastMessage = messages[messages.length - 1]
-
   if (
     lastMessage &&
     lastMessage.role === "user" &&
@@ -63,108 +65,65 @@ export async function POST(req: Request) {
     }
   }
 
-  const latestUserPrompt =
-    lastMessage &&
-    lastMessage.role === "user" &&
-    Array.isArray(lastMessage.parts)
-      ? lastMessage.parts
-          .filter((part: any) => part.type === "text")
-          .map((part: any) => part.text || "")
-          .join("\n")
-          .trim()
-      : ""
-
-  const runAutonomousWorkflowTool = tool({
+  // Create the startWorkflow tool
+  const startWorkflowTool = tool({
     description:
-      "Run the PM -> Dispatcher -> Coder -> Verifier LangGraph workflow on the project files, persist the resulting files, and return a structured execution summary.",
+      "Start the autonomous LangGraph workflow (PM -> Dispatcher -> Coder -> Verifier) to write, edit, or refactor code in the workspace. Returns immediately with a runId.",
     inputSchema: z.object({
       prompt: z
         .string()
         .describe("The user's coding request to execute autonomously"),
     }),
     execute: async ({ prompt }) => {
-      if (executionMode !== "autonomous") {
-        return {
-          success: false,
-          changedFiles: [],
-          deletedFiles: [],
-          progressLog: ["Autonomous mode is disabled for this request."],
-          summary: "Autonomous mode disabled.",
-          fixAttempts: 0,
-          buildResult: null,
-          syncToken: `${Date.now()}`,
-        }
-      }
-
-      const workflowPrompt = prompt?.trim() || latestUserPrompt
-      if (!workflowPrompt) {
-        return {
-          success: false,
-          changedFiles: [],
-          deletedFiles: [],
-          progressLog: ["No user prompt available for autonomous workflow."],
-          summary: "Autonomous workflow skipped: missing prompt.",
-          fixAttempts: 0,
-          buildResult: null,
-          syncToken: `${Date.now()}`,
-        }
-      }
-
-      let runResult
       try {
-        runResult = await runAutonomousWorkflow({
+        // Step 1: Create the agent run record and get runId
+        const { runId } = await createWorkflowRun({
           projectId,
           sessionId,
           userId,
-          userPrompt: workflowPrompt,
+          userPrompt: prompt,
         })
+
+        // Step 2: Fire the workflow without awaiting (fire-and-forget)
+        after(() => {
+          runAutonomousWorkflow({
+            projectId,
+            sessionId,
+            userId,
+            userPrompt: prompt,
+            runId,
+          }).catch((error) => {
+            console.error(`[Workflow ${runId}] Unhandled error:`, error)
+          })
+        });
+
+        // Step 3: Return immediately to the chat
+        return {
+          runId,
+          status: "started",
+          message:
+            "Workflow initiated. You can monitor progress in real-time below.",
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         return {
           success: false,
-          changedFiles: [],
-          deletedFiles: [],
-          progressLog: [
-            `Autonomous workflow failed due to provider/network issue: ${message}`,
-          ],
-          summary:
-            "Autonomous workflow could not complete due to a transient provider/network issue.",
-          fixAttempts: 0,
-          buildResult: {
-            success: false,
-            errors: [{ file: "workflow", message }],
-            attempt: 0,
-          },
-          syncToken: `${Date.now()}`,
+          error: message,
+          message: `Failed to start workflow: ${message}`,
         }
-      }
-
-      return {
-        ...runResult,
-        syncToken: `${Date.now()}`,
       }
     },
   })
 
-  const toolSystemHeader =
-    executionMode === "autonomous"
-      ? "Execution mode is autonomous. You MUST call runAutonomousWorkflow first and base your response on its output."
-      : "Execution mode is not autonomous. Explain that coding changes require autonomous mode so the LangGraph workflow can apply file operations safely."
-
-  const orchestratorSystemPrompt = [
-    "You are the primary AI chat assistant for a web development IDE.",
-    "Your job is to understand the user's request, discuss architecture when needed, and trigger the runAutonomousWorkflow tool to perform file changes.",
-    "If the user asks for new features, bug fixes, refactors, or code edits, use runAutonomousWorkflow instead of manually outputting implementation code.",
-    "When execution mode is not autonomous, do not claim to have changed files; explain that autonomous mode is required.",
-    "After tool execution, summarize outcomes clearly, including changed files and any errors.",
-  ].join("\n")
-
-  const sharedStreamConfig = {
-    model: getModel(model),
-    maxRetries: 3,
-    system: `${toolSystemHeader}\n\n${orchestratorSystemPrompt}`,
+  // Stream the response
+  const result = streamText({
+    model: getModel(requestedModel || appConfig.ai.defaultModel),
+    system: ORCHESTRATOR_SYSTEM_PROMPT,
     messages: coreMessages,
     temperature: appConfig.ai.defaultTemperature,
+    tools: { startWorkflow: startWorkflowTool },
+    maxRetries: 3,
+    toolChoice: "auto",
     async onFinish({
       text,
       toolCalls,
@@ -174,6 +133,7 @@ export async function POST(req: Request) {
       toolCalls?: unknown[]
       toolResults?: unknown[]
     }) {
+      // Record the assistant's response
       await addMessage(
         projectId,
         sessionId,
@@ -183,13 +143,6 @@ export async function POST(req: Request) {
         toolResults && toolResults.length > 0 ? toolResults : undefined
       )
     },
-  }
-
-  // 3. Pass the mapped coreMessages to streamText
-  const result = streamText({
-    ...sharedStreamConfig,
-    tools: { runAutonomousWorkflow: runAutonomousWorkflowTool },
-    toolChoice: "auto",
   })
 
   return result.toUIMessageStreamResponse()

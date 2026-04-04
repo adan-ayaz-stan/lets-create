@@ -22,6 +22,8 @@ export async function pmAgentNode(state: typeof AgentState.State) {
     1. Bottom-Up: Create independent child components before parent components.
     2. Scoped Context: For each task, specify EXACTLY which existing files the coder needs to read in 'filesToRead'.
     3. Dependencies: Use 'dependsOn' to ensure parents wait for children.
+    4. Task Descriptions: Write descriptions for non-technical watchers. Use present-tense action statements like "Building the hero section component", "Adding pricing table styles", "Connecting the contact form to the API".
+    5. File Paths: Always use relative paths starting with src/ or components/ (no leading slash). Examples: "src/components/Hero.tsx", "lib/utils.ts".
 
     Workspace files: ${availableFiles || "Empty Project"}`,
         prompt: userPrompt,
@@ -68,9 +70,18 @@ export async function pmAgentNode(state: typeof AgentState.State) {
     })
   }
 
+  const progressMessages = [
+    ...retryLog,
+    `Planning phase complete. Created ${object.tasks.length} task(s) to execute.`,
+    ...object.tasks.map(
+      (task, idx) =>
+        `Task ${idx + 1}/${object.tasks.length}: ${task.description} (${task.fileToCreate})`
+    ),
+  ]
+
   return {
     tasks: object.tasks,
     taskDbIds,
-    progressLog: [...retryLog, "PM Agent created task plan."],
+    progressLog: progressMessages,
   }
 }

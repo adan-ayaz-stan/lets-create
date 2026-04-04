@@ -210,7 +210,7 @@ export async function verifierNode(state: typeof AgentState.State) {
           attempt: state.fixAttempts + 1,
         },
       ],
-      progressLog: ["Build verification failed. Routing to fix planning."],
+      progressLog: ["Verification halted: a task failed during execution."],
     }
   }
 
@@ -231,16 +231,20 @@ export async function verifierNode(state: typeof AgentState.State) {
           attempt: state.fixAttempts + 1,
         },
       ],
-      progressLog: ["Build verification failed: unfinished tasks remain."],
+      progressLog: [
+        `Verification halted: ${unfinishedTasks.length} task(s) remain unfinished.`,
+      ],
     }
   }
 
-  const diagnostics = Object.entries(state.vfsSnapshot)
-    .filter(([path]) => SOURCE_FILE_PATTERN.test(path))
-    .flatMap(([path, content]) => [
-      ...verifySourceFile(path, content),
-      ...verifyImports(path, content, state.vfsSnapshot),
-    ])
+  const sourceFiles = Object.entries(state.vfsSnapshot).filter(([path]) =>
+    SOURCE_FILE_PATTERN.test(path)
+  )
+
+  const diagnostics = sourceFiles.flatMap(([path, content]) => [
+    ...verifySourceFile(path, content),
+    ...verifyImports(path, content, state.vfsSnapshot),
+  ])
 
   if (diagnostics.length > 0) {
     return {
@@ -253,7 +257,8 @@ export async function verifierNode(state: typeof AgentState.State) {
         },
       ],
       progressLog: [
-        `Build verification failed with ${diagnostics.length} diagnostic(s).`,
+        `Verifying ${sourceFiles.length} source files...`,
+        `Found ${diagnostics.length} issue(s)—routing for fixes.`,
       ],
     }
   }
@@ -266,6 +271,8 @@ export async function verifierNode(state: typeof AgentState.State) {
         attempt: state.fixAttempts + 1,
       },
     ],
-    progressLog: ["Build verification passed."],
+    progressLog: [
+      `Verified ${sourceFiles.length} source files. All checks passed.`,
+    ],
   }
 }

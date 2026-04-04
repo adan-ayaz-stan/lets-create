@@ -36,5 +36,17 @@ export async function GET(request: Request) {
 
   const status = await getWorkflowStatus({ projectId, sessionId })
 
-  return NextResponse.json({ status })
+  return NextResponse.json(
+    {
+      status,
+      deprecated: true,
+      message:
+        "This endpoint is deprecated. Prefer /api/workflow/stream/[runId] for live workflow progress.",
+    },
+    {
+      headers: {
+        Deprecation: "true",
+      },
+    }
+  )
 }

@@ -26,7 +26,9 @@ export async function importResolverNode(state: typeof AgentState.State) {
 
   if (!latestBuildResult || unresolvedImportErrors.length === 0) {
     return {
-      progressLog: ["Import Resolver skipped: no unresolved imports found."],
+      progressLog: [
+        "Skipping import resolution—no unresolved imports detected.",
+      ],
     }
   }
 
@@ -123,11 +125,12 @@ Rules:
       vfsSnapshot: nextSnapshot,
       progressLog: [
         ...retryLog,
-        `Import Resolver applied fixes for ${filesToFix.length} file(s).`,
+        `Resolving ${filesToFix.length} file(s) with broken imports...`,
         ...(toolActions.length > 0
-          ? [`Import resolver tool actions: ${toolActions.join(", ")}`]
-          : ["Import resolver completed with no file tool actions."]),
-        `Import Resolver summary: ${text}`,
+          ? [
+              `Made ${toolActions.length} changes across ${filesToFix.length} file(s)`,
+            ]
+          : ["Import resolution complete with no changes needed."]),
       ],
     }
   } catch (error) {
@@ -137,10 +140,7 @@ Rules:
         : "Unknown import resolver execution error"
 
     return {
-      progressLog: [
-        `Import Resolver failed for ${filesToFix.length} file(s).`,
-        `Import Resolver error: ${errorMessage}`,
-      ],
+      progressLog: [`Failed to resolve imports: ${errorMessage}`],
     }
   }
 }
