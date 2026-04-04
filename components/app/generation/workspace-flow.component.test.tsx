@@ -1,6 +1,6 @@
-import { page } from "vitest/browser"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
+import { page } from "vitest/browser"
 
 import FileExplorer from "@/components/app/generation/FileExplorer"
 import PreviewWindow from "@/components/app/generation/PreviewWindow"
@@ -82,24 +82,30 @@ describe("IDE workspace flow", () => {
     )
 
     await expect
-      .element(page.getByText("Select a file from the explorer to start coding."))
+      .element(
+        page.getByText("Select a file from the explorer to start coding.")
+      )
       .toBeVisible()
 
     await page.getByText("App.tsx").click()
 
     const editor = page.getByRole("textbox", { name: "code-editor" })
-    await expect.element(editor).toHaveValue(
-      "export default function App(){ return <h1>Hello</h1> }"
-    )
+    await expect
+      .element(editor)
+      .toHaveValue("export default function App(){ return <h1>Hello</h1> }")
 
     useIDEStore.setState({ previewUrl: "http://localhost:5173" })
 
     const preview = page.getByTitle("Preview")
     await expect.element(preview).toBeVisible()
-    await expect.element(preview).toHaveAttribute("src", "http://localhost:5173")
+    await expect
+      .element(preview)
+      .toHaveAttribute("src", "http://localhost:5173")
 
     useIDEStore.setState({ previewUrl: null, isAIGenerating: true })
 
-    await expect.element(page.getByText("AI generating changes...")).toBeVisible()
+    await expect
+      .element(page.getByText("AI generating changes..."))
+      .toBeVisible()
   })
 })

@@ -1,8 +1,8 @@
 import { useChat } from "@ai-sdk/react"
-import { page } from "vitest/browser"
+import type { ComponentProps, ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render } from "vitest-browser-react"
-import type { ComponentProps, ReactNode } from "react"
+import { page } from "vitest/browser"
 
 import { useWorkflowStream } from "@/hooks/useWorkflowStream"
 import { useIDEStore } from "@/store/useIDEStore"
@@ -135,8 +135,12 @@ describe("ChatPanel app flow", () => {
     )
 
     await expect.element(page.getByText("Workflow complete")).toBeVisible()
-    await expect.element(page.getByText("Task 1/2: Build app shell")).toBeVisible()
-    await expect.element(page.getByText("Stream error: socket dropped")).toBeVisible()
+    await expect
+      .element(page.getByText("Task 1/2: Build app shell"))
+      .toBeVisible()
+    await expect
+      .element(page.getByText("Stream error: socket dropped"))
+      .toBeVisible()
   })
 
   it("auto-fix sends a prompt when terminal errors appear", async () => {
