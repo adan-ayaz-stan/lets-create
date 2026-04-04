@@ -14,12 +14,6 @@ import {
   runAutonomousWorkflow,
 } from "./run-autonomous-workflow"
 
-vi.mock("./retry-utils", () => ({
-  withExponentialBackoff: vi.fn(async (action: () => Promise<unknown>) =>
-    action()
-  ),
-}))
-
 vi.mock("@/lib/db/queries", () => ({
   createAgentRun: vi.fn(),
   updateAgentRunStatus: vi.fn(),
@@ -159,6 +153,7 @@ describe("run-autonomous-workflow", () => {
         level: "error",
       })
     )
+    expect(workflowGraph.invoke).toHaveBeenCalledTimes(1)
   })
 
   it("handles top-level crash path and still returns a failed result", async () => {

@@ -62,7 +62,24 @@ function withLiveStatus(
   node: (state: AgentStateType) => Promise<NodeUpdate>
 ) {
   return async (state: AgentStateType) => {
-    const update = await node(state)
+    let update: NodeUpdate
+    try {
+      update = await node(state)
+    } catch (error) {
+      if (state.agentRunId) {
+        try {
+          await updateAgentRunStatus(state.agentRunId, "failed")
+        } catch (statusError) {
+          console.error("Failed to update run status after node error", {
+            nodeName,
+            statusError,
+          })
+        }
+      }
+
+      throw error
+    }
+
     const taskView = buildTaskView(state, update)
 
     const mergedTaskDbIds = {
@@ -143,22 +160,24 @@ function withLiveStatus(
         return `${message} (task ${currentTaskPosition}/${taskView.tasks.length}: ${taskView.currentTaskDescription})`
       }
 
-      for (const message of progressMessages) {
-        await appendProgress({
-          agentRunId: state.agentRunId,
-          node: nodeName,
-          level: "info",
-          message: decorateMessage(message),
-          metadata: {
-            currentTaskId: taskView.currentTaskId,
-            currentTaskDescription: taskView.currentTaskDescription,
-            taskCount: taskView.tasks.length,
-            taskDoneCount: taskView.tasks.filter(
-              (task) => task.status === "done"
-            ).length,
-          },
-        })
-      }
+      await Promise.all(
+        progressMessages.map((message) =>
+          appendProgress({
+            agentRunId: state.agentRunId,
+            node: nodeName,
+            level: "info",
+            message: decorateMessage(message),
+            metadata: {
+              currentTaskId: taskView.currentTaskId,
+              currentTaskDescription: taskView.currentTaskDescription,
+              taskCount: taskView.tasks.length,
+              taskDoneCount: taskView.tasks.filter(
+                (task) => task.status === "done"
+              ).length,
+            },
+          })
+        )
+      )
     }
 
     return {

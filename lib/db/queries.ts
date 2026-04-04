@@ -3,14 +3,14 @@
  * lib/db/queries.ts
  *
  * All database access for the Let's Create builder.
- * Uses the Supabase service-role client for server-side calls
- * (API routes, Inngest functions) so RLS is bypassed safely.
+ * Uses the user-session-scoped Supabase server client (anon/publishable key),
+ * so RLS still applies to server-side calls.
  *
  * Import the user-scoped client from @/lib/server for anything
  * that should respect RLS (e.g. direct client reads).
  */
 
-import { createClient } from "@/lib/server" // service_role client
+import { createClient } from "@/lib/server" // user-session-scoped client (RLS enforced)
 import type { Database } from "../database.types"
 
 type Project = Database["public"]["Tables"]["lc_projects"]["Row"]

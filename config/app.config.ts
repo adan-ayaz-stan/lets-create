@@ -36,7 +36,6 @@ export const appConfig = {
       "moonshotai/kimi-k2.5",
       "openrouter/minimax/minimax-m2.5",
       "google/gemini-2.5-flash",
-      "google/gemini-3-pro",
     ],
 
     // Model display names
@@ -44,7 +43,6 @@ export const appConfig = {
       "moonshotai/kimi-k2.5": "Kimi K2.5",
       "openrouter/minimax/minimax-m2.5": "MiniMax 2.5",
       "google/gemini-2.5-flash": "Gemini 2.5 Flash",
-      "google/gemini-3-pro": "Gemini 3 Pro",
     } as Record<string, string>,
 
     // Temperature settings

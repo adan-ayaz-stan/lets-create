@@ -273,4 +273,25 @@ describe("ChatPanel app flow", () => {
 
     await expect.element(page.getByText("Please build a navbar")).toBeVisible()
   })
+
+  it("hides workflow section when there are no events and no active run", async () => {
+    vi.mocked(useWorkflowStream).mockReturnValue({
+      events: [],
+      isComplete: false,
+      error: null,
+    })
+
+    render(
+      <ChatPanel
+        projectId="project_1"
+        sessionId="session_1"
+        initialMessages={[]}
+      />
+    )
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent || "").not.toContain("Workflow running")
+      expect(document.body.textContent || "").not.toContain("Workflow complete")
+    })
+  })
 })

@@ -9,7 +9,6 @@ import {
   upsertProjectFiles,
 } from "@/lib/db/queries"
 import { workflowGraph } from "./graph"
-import { withExponentialBackoff } from "./retry-utils"
 import { AgentState } from "./state"
 
 type WorkflowInput = {
@@ -109,30 +108,13 @@ export async function runAutonomousWorkflow({
       progressLog: [],
     }
 
-    const retryLog: string[] = []
-
     let finalState: typeof AgentState.State
     try {
-      finalState = await withExponentialBackoff(
-        () => workflowGraph.invoke(initialState),
-        {
-          maxAttempts: 3,
-          onRetry: (attempt, error, nextDelayMs) => {
-            const message =
-              error instanceof Error ? error.message : String(error)
-            retryLog.push(
-              `Workflow retry ${attempt}/3 after transient model error: ${message}. Retrying in ${nextDelayMs}ms.`
-            )
-          },
-        }
-      )
+      finalState = await workflowGraph.invoke(initialState)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       const durationMs = Date.now() - startTime
-      const progressLog = [
-        ...retryLog,
-        `Workflow failed after retries: ${message}`,
-      ]
+      const progressLog = [`Workflow failed: ${message}`]
 
       await updateAgentRunStatus(runId, "failed", {
         errorSummary: message,
@@ -143,7 +125,7 @@ export async function runAutonomousWorkflow({
         agentRunId: runId,
         node: "workflow",
         level: "error",
-        message: `Workflow failed after retries: ${message}`,
+        message: `Workflow failed: ${message}`,
         metadata: { durationMs },
       })
 
@@ -161,13 +143,6 @@ export async function runAutonomousWorkflow({
           errors: [{ file: "workflow", message }],
           attempt: 0,
         },
-      }
-    }
-
-    if (retryLog.length > 0) {
-      finalState = {
-        ...finalState,
-        progressLog: [...retryLog, ...finalState.progressLog],
       }
     }
 

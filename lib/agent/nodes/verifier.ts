@@ -19,6 +19,9 @@ function formatDiagnosticMessage(diagnostic: ts.Diagnostic) {
 }
 
 function verifySourceFile(path: string, sourceText: string) {
+  // We intentionally use transpileModule for fast per-file validation.
+  // This catches syntax/local diagnostics but does not perform full cross-file
+  // type-checking like ts.createProgram.
   const result = ts.transpileModule(sourceText, {
     compilerOptions: {
       target: ts.ScriptTarget.ES2022,

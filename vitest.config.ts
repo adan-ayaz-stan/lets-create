@@ -19,6 +19,24 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["lib/agent/**", "components/app/generation/**"],
+      thresholds: {
+        statements: 70,
+        branches: 60,
+        functions: 70,
+        lines: 70,
+        "lib/agent/**": {
+          statements: 70,
+          branches: 60,
+          functions: 70,
+          lines: 70,
+        },
+        "components/app/generation/**": {
+          statements: 70,
+          branches: 60,
+          functions: 70,
+          lines: 70,
+        },
+      },
     },
     browser: {
       provider: playwright(),

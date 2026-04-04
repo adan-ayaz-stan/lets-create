@@ -495,7 +495,7 @@ function HomePageContent() {
               >
                 <CTAButton label="Start Building" />
 
-                <Link href="/payment">
+                <Link href="/pricing">
                   <button
                     className="text-sm text-muted-foreground underline decoration-border underline-offset-4 transition-colors hover:text-foreground hover:decoration-muted-foreground"
                     style={{ fontFamily: "'DM Mono', monospace" }}
@@ -794,7 +794,7 @@ function HomePageContent() {
             >
               <CTAButton label="Open the Builder" large />
 
-              <Link href="/payment">
+              <Link href="/pricing">
                 <button
                   className="text-sm text-muted-foreground transition-colors hover:text-foreground"
                   style={{ fontFamily: "'DM Mono', monospace" }}

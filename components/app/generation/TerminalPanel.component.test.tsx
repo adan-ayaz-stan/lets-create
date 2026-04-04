@@ -71,4 +71,20 @@ describe("TerminalPanel", () => {
     await expect.element(page.getByText("build started...")).toBeVisible()
     await expect.element(page.getByText("compile complete")).toBeVisible()
   })
+
+  it("clears rendered terminal content when output is reset", async () => {
+    useIDEStore.setState({
+      terminalOutput: "line one\nline two",
+    })
+
+    render(<TerminalPanel />)
+
+    await expect.element(page.getByText("line one")).toBeVisible()
+    useIDEStore.setState({ terminalOutput: "" })
+
+    await vi.waitFor(() => {
+      expect(document.body.textContent || "").not.toContain("line one")
+      expect(document.body.textContent || "").not.toContain("line two")
+    })
+  })
 })

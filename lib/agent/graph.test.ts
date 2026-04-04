@@ -177,6 +177,24 @@ describe("workflowGraph", () => {
     )
   })
 
+  it("marks run as failed when a node throws", async () => {
+    vi.mocked(pmAgentNode).mockRejectedValueOnce(new Error("pm node exploded"))
+
+    await expect(
+      workflowGraph.invoke(
+        createMockState({
+          agentRunId: "run_node_error",
+          tasks: [],
+        })
+      )
+    ).rejects.toThrow("pm node exploded")
+
+    expect(updateAgentRunStatus).toHaveBeenCalledWith(
+      "run_node_error",
+      "failed"
+    )
+  })
+
   // [U12] verifier fails twice non-import -> END
   // [U13] fixAttempts >= 3 routes to END
   it("routes to END when fixAttempts >= 3 (verifier fails twice with non-import)", async () => {

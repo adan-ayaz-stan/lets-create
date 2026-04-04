@@ -149,4 +149,16 @@ describe("IDE workspace flow", () => {
       .element(page.getByText(/^Booting Environment\.\.\.$/))
       .toBeVisible()
   })
+
+  it("shows boot error overlay when bootStatus is error", async () => {
+    useIDEStore.setState({
+      bootStatus: "error",
+      previewUrl: null,
+      isAIGenerating: false,
+    })
+
+    render(<PreviewWindow />)
+
+    await expect.element(page.getByText("Boot Failed")).toBeVisible()
+  })
 })

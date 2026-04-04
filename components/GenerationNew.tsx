@@ -52,7 +52,10 @@ export default function GenerationNew({
       await bootContainer()
       await loadProject(projectId, initialFiles)
     }
-    initIDE()
+    void initIDE().catch((error) => {
+      console.error("Failed to initialize IDE", error)
+      useIDEStore.setState({ bootStatus: "error" })
+    })
 
     return () => {
       // Force fresh load next time this project (or any project) mounts

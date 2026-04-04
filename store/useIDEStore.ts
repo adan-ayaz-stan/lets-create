@@ -170,7 +170,10 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
 
   appendTerminal: (text) =>
     set((state) => ({
-      terminalOutput: state.terminalOutput + text,
+      terminalOutput:
+        (state.terminalOutput.length > 60_000
+          ? state.terminalOutput.slice(-30_000)
+          : state.terminalOutput) + text,
     })),
 
   bootContainer: async () => {
@@ -245,6 +248,7 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       isLoadingProject,
       appendTerminal,
       createFile,
+      bootStatus,
     } = get()
     if (!wcInstance) throw new Error("WebContainer not booted")
 
@@ -254,7 +258,8 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
 
     appendTerminal(`\n\r--- Loading Project: ${projectId} ---\n\r`)
 
-    // 🛑 RESET THE STATUS TO BOOTING SO CHAT WAITS
+    const wasReady = bootStatus === "ready"
+
     set({
       isLoadingProject: true,
       activeProjectId: projectId,
@@ -262,8 +267,8 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
       vfs: {},
       activeFilePath: null,
       activeWorkspaceTab: "preview",
-      bootStatus: "booting",
-      isDevServerRestarting: false,
+      bootStatus: wasReady ? "ready" : "booting",
+      isDevServerRestarting: wasReady,
     })
 
     if (devProcess) {
@@ -286,7 +291,11 @@ export const useIDEStore = create<IDEStore>((set, get) => ({
 
     if ((await installProcess.exit) !== 0) {
       appendTerminal("Error during npm install.")
-      set({ bootStatus: "error", isLoadingProject: false }) // Reset loading flag on error
+      set({
+        bootStatus: "error",
+        isLoadingProject: false,
+        isDevServerRestarting: false,
+      })
       return
     }
 

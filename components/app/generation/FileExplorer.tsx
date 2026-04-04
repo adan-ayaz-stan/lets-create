@@ -247,6 +247,7 @@ export default function FileExplorer() {
                     </button>
                     <button
                       className="rounded p-0.5 transition-colors"
+                      title={`Delete ${node.name}`}
                       style={{ color: "hsl(var(--muted-foreground))" }}
                       onMouseEnter={(e) =>
                         (e.currentTarget.style.color =
@@ -317,6 +318,7 @@ export default function FileExplorer() {
               </div>
               <button
                 className="shrink-0 rounded p-0.5 opacity-0 transition-all group-hover:opacity-100"
+                title={`Delete ${node.name}`}
                 style={{ color: "hsl(var(--muted-foreground))" }}
                 onMouseEnter={(e) =>
                   (e.currentTarget.style.color = "hsl(var(--destructive))")
